@@ -13,7 +13,8 @@ lands on the integration branch inside it. Unset, nothing changes.
 
 ```mermaid
 flowchart TD
-  A["batch.py merge PRs --record R"] --> B["push lock commit, lease: lock must not exist"]
+  S["spike PRs: land.py closes each, no lock taken"] --> A
+  A["batch.py merge PRs --record R"] --> B["push a new lock commit, lease: lock must not exist"]
   B -- "accepted" --> C["holds check, fetch tip, merge"]
   C -- "hold or conflict, exit 3 or 4" --> X["delete lock, lease: own sha"]
   C -- "ok" --> D["record R gains lock: sha; lock kept"]
@@ -48,20 +49,22 @@ sequenceDiagram
 ```
 land.py PR
   -> overlay loads; landing_lock set?  no -> today's path, no lock push (A3)
+  -> holds (exit 3) / base (exit 3) / spike close (exit 0): no lock yet
   -> take the lock (exit 6 if held)
-  -> holds (exit 3) / base (exit 3) / spike close (exit 0)
-     / tree check (exit 4) / merge (exit 0 or 5)
+  -> tree check (exit 4) / merge (exit 0 or 5)
   -> finally: release the lock it took
 ```
 
-With `--lock <sha>` (from `batch.py land`) it checks that the remote's
-lock is that sha, takes one if not, and at exit releases only a lock it
-took.
+With `--lock <sha>` (from `batch.py land`, or any `land.py` call inside
+a window) it checks that the remote's lock is that sha, takes one if not,
+and at exit releases only a lock it took.
 
 ### S4. A red batch: reuse, then end the window
 
 ```
 batch.py merge P1 P2 P3 --record R            -> lock L, R.lock = L
+land.py S1 (a spike)                          -> closes S1; takes no lock, L untouched
+land.py P4 --lock L                           -> any other land.py in the window reuses L
 gate red
 batch.py merge P1 --record R1 --lock L        -> holds L, takes nothing
 batch.py merge P1 P2 --record R2 --lock L     -> likewise; each failure exit keeps L
@@ -69,6 +72,8 @@ batch.py merge P1 P2 --record R2 --lock L     -> likewise; each failure exit kee
 batch.py merge P1 P3 --record R --lock L      -> gate green -> batch.py land --record R
 or, nothing left to land:
 batch.py unlock L                             -> deletes L only while it is L
+any exit 6 in the window:
+batch.py unlock L                             -> the pass lands nothing more; L is not stranded
 ```
 
 ### S5. A dead holder, and the manual clear (A4)
@@ -105,7 +110,8 @@ code, tests and docs -> marketplace.json agent-team 0.24.0
 
 1. **The lock is a branch on `<remote>`, named by `landing_lock`, holding
    one parentless commit with the empty tree.** Its subject names the
-   holder; its committer date is when it was taken. Basis: requirement
+   holder; its committer date is when it was taken; its body is a random
+   token (decision 2). Basis: requirement
    goal 1 and A1, which put it on a shared remote reachable by plain git;
    code: `skills/agent-team/land.py: fetch_tip` reaches the remote through
    git only. A branch shows in GitHub's branch list with its subject and
@@ -114,17 +120,26 @@ code, tests and docs -> marketplace.json agent-team 0.24.0
    commit -- a single-PR landing has none, its subject is `batch #N`, and
    its full tree runs push CI; and a ref outside `refs/heads`, which
    GitHub's UI does not show.
-2. **Every lock push carries a lease**: `--force-with-lease=refs/heads/<lock>:`
-   (empty: must not exist) to take a free lock, `:<stale sha>` to take one
-   over, `:<own sha>` with `--delete` to release. Basis: reference:
-   [git-push `--force-with-lease`](https://git-scm.com/docs/git-push#Documentation/git-push.txt---force-with-leaseltrefnamegtltexpectgt),
+2. **Every lock push carries a lease, and every lock commit is unique.**
+   `--force-with-lease=refs/heads/<lock>:` (empty: must not exist) takes a
+   free lock, `:<stale sha>` takes one over, `:<own sha>` with `--delete`
+   releases. Each take builds a new commit whose body is
+   `secrets.token_hex(16)`. Basis: reference:
+   [git-push `--force-with-lease`](https://git-scm.com/docs/git-push#Documentation/git-push.txt---force-with-leaserefnameexpect),
    an empty expect requires the ref to be absent; measured on git 2.43
-   against a bare remote: a second take is rejected `(stale info)`, a
-   delete naming another sha is rejected, a takeover naming the current
-   sha succeeds. Rejected: a plain push, as #289 proposes. It is accepted
-   as a fast-forward, and measured, a push of a commit identical to the
-   lock's reports `[up to date]` and exits 0, so two takers both hold. A
-   plain delete from a run that lost its lock removes the new holder's.
+   against a bare remote: a take of a different commit is rejected
+   `(stale info)`, a delete naming another sha is rejected, and of two
+   takeovers naming the same stale sha the second is rejected. But a take
+   of the commit the lock already holds prints `Everything up-to-date` and
+   exits 0, lease or not, so two takers that build one commit both hold.
+   Without the token they can: the tree, the absent parent and the subject
+   are the same for two sessions in one checkout landing the same PRs, and
+   the dates count seconds. Rejected: an argument that no two runs build
+   one commit, which rests on scopes never overlapping (`SKILL.md`, Scope),
+   a rule the lock exists to back up, not to depend on; and a plain push,
+   as #289 proposes, which has no way to take a stale lock over without
+   overwriting one another run took since, and whose plain delete from a
+   run that lost its lock removes the new holder's.
 3. **The subject is `landing lock: <user>@<host>:<checkout path> landing
    #a #b`**, printed on refusal with the committer date and age (goal 3).
    Basis: code: `skills/agent-team/SKILL.md`: Scope, where sessions on one
@@ -149,28 +164,35 @@ code, tests and docs -> marketplace.json agent-team 0.24.0
    names. Rejected: an `overlay.py` check that `landing_lock` differs from
    `integration_branch`, which covers one branch of the class.
 7. **The scripts take and release the lock themselves.** `land.py` takes
-   it right after the overlay loads, before the hold check, and releases it
-   in a `finally`. `batch.py merge` takes it first, releases it on any
-   failure exit, and on success writes it to the record as `lock`.
-   `batch.py land` holds it from start to every exit and releases it in a
-   `finally`. Basis: goal 1's window; A2 lists a hold among the exits after
-   which it is released; code: `skills/agent-team/batch.py: land_all`
-   calls `land.main` in-process. Rejected: orchestrator-run lock and
-   unlock steps around the window, which leave every failure exit's release
-   to the orchestrator and do not refuse a batch merge (A1).
-8. **A run reuses its own lock by sha**: `--lock <sha>` on `batch.py merge`
-   and `land.py`, and the record's `lock` for `batch.py land`. A script
-   given a sha holds it while the remote's lock is that sha, and otherwise
-   takes one. It releases at exit only a lock it took, except that a
-   successful `batch.py merge` hands its lock to the record and `batch.py
-   land` releases at every exit. Basis: code: `skills/agent-team/land.md`:
-   Land a batch step 2 runs more merges inside the window on a red gate;
-   `batch.py: land_all` calls `land.main`, which its own batch's lock would
-   refuse; and a rerun of `batch.py land` resumes after a stop (`land.md`),
-   whose exit released the record's lock, so it takes a fresh one.
-   Rejected: holder identity by user, host and checkout: #289's evidence is
-   two sessions on one machine, each of which would take the other's lock
-   for its own.
+   it after the hold and base checks and the spike close, right before the
+   tree check, and releases it in a `finally`. A spike close lands nothing
+   on the branch (code: `skills/agent-team/land.py: main` closes a `SPIKE`
+   PR before `tree_check`, with no merge), so goal 1 does not cover it,
+   and taking the lock after it lets a run close a spike inside its own
+   window (S4) without meeting its own lock. `batch.py merge` takes it
+   first, releases it on any failure exit, and on success writes it to the
+   record as `lock`. `batch.py land` holds it from start to every exit and
+   releases it in a `finally`. Basis: goal 1's window; A2 lists a hold
+   among the exits after which it is released; code:
+   `skills/agent-team/batch.py: land_all` calls `land.main` in-process. A
+   hold exit from `land.py` then leaves no lock, as A2 asks. Rejected:
+   orchestrator-run lock and unlock steps around the window, which leave
+   every failure exit's release to the orchestrator and do not refuse a
+   batch merge (A1).
+8. **A run reuses its own lock by sha**: `--lock <sha>` on `batch.py
+   merge` and `land.py`, and the record's `lock` for `batch.py land`. A
+   script given a sha holds it while the remote's lock is that sha, and
+   otherwise takes one. It releases at exit only a lock it took, except
+   that a successful `batch.py merge` hands its lock to the record and
+   `batch.py land` releases at every exit. Inside a window, `land.md` has
+   every `land.py` call pass `--lock` with the record's lock. Basis: code:
+   `skills/agent-team/land.md`: Land a batch step 2 runs more merges
+   inside the window on a red gate; `batch.py: land_all` calls
+   `land.main`, which its own batch's lock would refuse; and a rerun of
+   `batch.py land` resumes after a stop (`land.md`), whose exit released
+   the record's lock, so it takes a fresh one. Rejected: holder identity
+   by user, host and checkout: #289's evidence is two sessions on one
+   machine, each of which would take the other's lock for its own.
 9. **`batch.py unlock [SHA]` ends a window or clears a lock by hand.**
    With SHA it deletes the lock only while it is that commit: a run whose
    red batch has nothing left to land. Without, it deletes the landing lock
@@ -184,11 +206,14 @@ code, tests and docs -> marketplace.json agent-team 0.24.0
     an import for helpers the shared module already hosts.
 11. **Exit 6 means the lock is held by another run**, from both scripts,
     and from `batch.py land` when its lock was taken over before a PR.
-    `SKILL.md` One pass step 2 then lands nothing more this pass, names
-    the holder and time in the report, and goes on (goal 3). Basis: code:
-    `CLAUDE.md`, agent-team: `land.md` branches on `land.py`'s exit codes;
-    exit 3 holds one PR, while a held lock stops all landing. Rejected:
-    exit 3 with a message prefix, which the run would have to parse.
+    `SKILL.md` One pass step 2 then lands nothing more this pass, ends any
+    window the pass holds with `batch.py unlock <its sha>`, names the
+    holder and time in the report, and goes on (goal 3). Whatever met the
+    lock, the pass's landing is over, so a lock it kept would strand until
+    stale. Basis: code: `CLAUDE.md`, agent-team: `land.md` branches on
+    `land.py`'s exit codes; exit 3 holds one PR, while a held lock stops
+    all landing. Rejected: exit 3 with a message prefix, which the run
+    would have to parse.
 12. **No refresh during a long gate.** A holder past the limit may be
     taken over; `batch.py land` checks before each PR that the remote's
     lock is still its own (exit 6 if not). A project with longer gates
@@ -199,9 +224,7 @@ code, tests and docs -> marketplace.json agent-team 0.24.0
 13. **A failed release warns on stderr and keeps the exit code.** The lock
     goes stale and is recovered as any other. Rejected: its own exit code,
     which would report a completed landing as failed.
-14. **Unset, no lock code runs** (A3): every lock call is guarded by
-    `landing_lock`, and records gain no `lock`.
-15. **agent-team 0.24.0.** Basis: code: `.claude-plugin/marketplace.json`
+14. **agent-team 0.24.0.** Basis: code: `.claude-plugin/marketplace.json`
     history, a minor bump for a new feature (`auto-item-brief.md`
     decision 11). Rejected: 0.23.1, a correction's bump.
 
@@ -209,12 +232,12 @@ code, tests and docs -> marketplace.json agent-team 0.24.0
 
 #289's proposal as written: a plain push of the batch commit to the lock
 branch in `batch.py merge`, a plain delete in `batch.py land` and
-`land.py`. It fails goal 1: a plain push is accepted as a fast-forward or
-as an identical commit (decision 2), and a run that lost a stale lock
-deletes its successor's with a plain delete, opening the window to a third
-run. It fails A1's single-PR part, since `land.py` has no batch commit, and
-it refuses the red-batch merges of `land.md` step 2 on the run's own lock
-(decision 8).
+`land.py`. It fails goal 1: two runs that build one batch commit both hold
+(decision 2), a stale lock cannot be taken over without overwriting a
+fresh one, and a run that lost a stale lock deletes its successor's with a
+plain delete, opening the window to a third run. It fails A1's single-PR
+part, since `land.py` has no batch commit, and it refuses the red-batch
+merges of `land.md` step 2 on the run's own lock (decision 8).
 
 ## Low confidence
 
@@ -233,9 +256,10 @@ the design (decision 2), and this repository is not a fork.
   a manual clear, exit 6 and an agent-team release.
 - **Scope / non-goals**: as #290.
 - **Changes**:
-  - `skills/agent-team/land.py`: lock helpers (read, take with lease and
-    stale takeover, check, release), `--lock`, take and release in `main`,
-    exit 6, docstring (decisions 1-4, 6-8, 10-14). Goals 1, 3, 4.
+  - `skills/agent-team/land.py`: lock helpers (read, take a new
+    token-carrying commit with lease and stale takeover, check, release),
+    `--lock`, take after the spike close and release in `main`,
+    exit 6, docstring (decisions 1-4, 6-8, 10-13). Goals 1, 3, 4.
   - `skills/agent-team/batch.py`: `merge` takes or reuses the lock and
     records it; `land` holds it, checks it before each PR, passes `--lock`
     to `land.main` and releases it; `unlock [SHA]`; docstring (decisions
@@ -246,21 +270,25 @@ the design (decision 2), and this repository is not a fork.
   - `skills/agent-team/overlay.md`: a row for each key. Goal 5.
   - `skills/agent-team/land.md`: a Landing lock section (window, reuse,
     takeover, unlock); exit 6 in Land one PR; Land a batch steps 1-3 pass
-    `--lock` and end a window with `unlock`. Goals 1, 3, 4.
-  - `skills/agent-team/SKILL.md`: One pass step 2 on exit 6 (decision 11).
-    Goal 3.
+    `--lock`, as does every `land.py` call inside a window, and end a
+    window with `unlock`. Goals 1, 3, 4.
+  - `skills/agent-team/SKILL.md`: One pass step 2 on exit 6, ending the
+    pass's window (decision 11). Goal 3.
   - `README.md`: one sentence on `landing_lock` in The project overlay.
     Goal 5.
-  - `.claude-plugin/marketplace.json`: agent-team 0.24.0 (decision 15).
+  - `.claude-plugin/marketplace.json`: agent-team 0.24.0 (decision 14).
     Goal 5.
   - `tests/agent_team/`: tests whose names contain `lock`, against bare
     remotes with two clones.
 - **Acceptance**:
   - A1: `land.py`, `batch.py`; tests: a second clone's `batch.py merge`
     and `land.py` exit 6, push nothing to the integration branch, print
-    the holder and time; it takes the lock after the first releases.
+    the holder and time; it takes the lock after the first releases;
+    two takes in one second build different commits.
   - A2: `land.py`, `batch.py`; a test per failure exit (hold, tree
-    differs, failed merge) and one after a landing, each finding no lock.
+    differs, failed merge) and one after a landing, each finding no lock;
+    each `batch.py merge` failure exit, with and without `--lock`; a spike
+    closed while the run holds a lock exits 0 and leaves that lock.
   - A3: `overlay.py`, `land.py`, `batch.py`; a test that, unset, no lock
     ref is pushed; existing tests unchanged since 8079df7.
   - A4: `land.py`, `batch.py`; tests: a lock older than the limit is taken
