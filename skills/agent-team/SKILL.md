@@ -223,8 +223,11 @@ only until its final report.
 
 **An escalation holds its item, never the run.** Post the ruling request
 with the item's label (`rules.md`, Escalations), name it in your
-next report, and continue the pass. Never block a run on an interactive
-question: a `run` never waits on the owner while unheld work remains.
+next report, and continue the pass. A `run` never asks through a
+question tool (`AskUserQuestion`), even when every item is held: its
+dialog holds the session until answered, so no check fires and no
+finished agent's result is read. Ask in the report's text instead; the
+owner answers there or on GitHub, and the next pass reads either.
 
 Every pass ends by stopping its timer if it still runs (`TaskStop`). If
 agents of yours are still running, whatever the pass landed or dispatched,
