@@ -42,6 +42,8 @@ still in an unlanded PR (`--ref <remote>/<PR branch>`).
 | `max_tasks` | no | `5` | Tasks in flight, as `SKILL.md` (run, One pass, step 4) defines it; agents in flight are at most twice this. |
 | `gate_jobs` | no | `max_tasks`'s value | Gates run at once when a red batch gates each PR alone (`land.md`, Land a batch). |
 | `split_loc` | no | `1000` | A task estimated above this many lines, tests included, is decomposed. |
+| `landing_lock` | no | -- | A branch on `remote`, such as `agent-team/landing-lock`, that `land.py` and `batch.py` hold as a lock while they land, so no other run on any machine lands on `integration_branch` meanwhile. A run refused it lands nothing that pass (exit 6). Unset, no lock is taken. |
+| `landing_lock_hours` | no | `2` | Age after which another run takes the landing lock over, its holder presumed dead. Raise it above the longest landing window, gate included. |
 | `task_label` | no | -- | When set, only open issues with this label are in the pool; when absent, every open issue in `repo` is. |
 | `prose_tests` | no | -- | Test files that pin prose by design (comma-separated globs, relative to the repository root); "Prose is not a test subject" (`rules.md`) does not apply to them. |
 | `test_files` | no | a `test`, `tests` or `__tests__` directory in the path, or a name matching `test_*`, `*_test.*`, `*.test.*` or `*.spec.*` | Files `line_count.py` counts as test lines (comma-separated globs, relative to the repository root, `*` matching `/` too); every other file counts as code. |

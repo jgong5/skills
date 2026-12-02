@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Land one approved PR onto the integration branch, squashed.
 
-Usage: land.py PR --message-file FILE [--expect-tree TREE [--merge-base SHA]] [--ref REV]
+Usage: land.py PR --message-file FILE [--expect-tree TREE [--merge-base SHA]] [--lock SHA]
+                 [--ref REV]
 
 Run from inside the repository. In order: refuse on any hold pr_state.py
 reports; refuse a PR not based on the integration branch (land the one below
@@ -16,16 +17,28 @@ labeled `agent-team/spike` is closed unmerged instead, after the holds and
 before the tree check: its result lives in its PR, not the tree. Under --expect-tree an APPROVE at
 another sha covers the head when both would land as that tree, the approved
 sha merged from its `git merge-base` with --merge-base, or when the head's
-parents are that sha and the tip and its tree is the gated one. Exit 0
-merged (or a spike closed), 2 overlay problem, 3 hold, 4 tree differs or conflicts, 5 merge
-failed.
+parents are that sha and the tip and its tree is the gated one.
+
+With `landing_lock` set in the overlay, the landing holds that branch on the
+remote as a lock, taken after the spike close and before the tree check and
+released at every exit: a parentless commit whose subject names the holder,
+pushed with a lease so that only one run holds it. A lock older than
+`landing_lock_hours` is taken over. --lock SHA reuses a lock the caller holds
+while the remote's lock is still SHA, and leaves it held. Exit 0 merged (or a
+spike closed), 2 overlay problem or a lock branch that is no landing lock, 3
+hold, 4 tree differs or conflicts, 5 merge failed, 6 the lock is held by
+another run.
 """
 
 import argparse
+import getpass
 import json
+import secrets
+import socket
 import subprocess
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 
 import overlay
 import pr_state
@@ -36,6 +49,8 @@ TIMEOUT = 900  # seconds GitHub gets to report the merge
 AS_MERGE = {"agent-team/land-as-merge", "land as merge"}
 SPIKE = "agent-team/spike"  # closed, never merged
 TIP = "refs/agent-team/tip"  # the fetched integration tip; any other fetch overwrites FETCH_HEAD
+LOCK = "refs/agent-team/lock"  # the fetched landing lock
+SUBJECT = "landing lock: "
 
 
 def git(*args):
@@ -54,6 +69,70 @@ def fetch_tip(remote, branch, number):
     if rc:
         stop(4, f"fetch failed: {out}")
     return git("rev-parse", TIP)[1]
+
+
+def lock_read(keys):
+    """The remote's landing lock as (sha, holder, date), None when there is none.
+
+    Exits 2 when the branch is something other than a landing lock."""
+    name = keys["landing_lock"]
+    rc, out = git("fetch", "-q", keys["remote"], f"+refs/heads/{name}:{LOCK}")
+    if rc:
+        if git("ls-remote", "--exit-code", keys["remote"], f"refs/heads/{name}")[0] == 2:
+            return None
+        stop(4, f"fetch failed: {out}")
+    out = git("log", "-1", "--format=%H%x00%P%x00%ct%x00%s", LOCK)[1]
+    sha, parents, date, subject = out.split("\0")
+    if parents or not subject.startswith(SUBJECT):
+        stop(2, f"{name} on {keys['remote']} is not a landing lock: {sha[:12]} {subject}")
+    return sha, subject[len(SUBJECT):], datetime.fromtimestamp(int(date), timezone.utc)
+
+
+def held(keys, lock):
+    """How the refusal names a lock's holder and when it was taken."""
+    sha, holder, date = lock
+    age = int((datetime.now(timezone.utc) - date).total_seconds() // 60)
+    return (f"landing lock {keys['landing_lock']} ({sha[:12]}) is held by {holder} "
+            f"since {date:%Y-%m-%d %H:%M:%S} UTC ({age} min)")
+
+
+def lock_take(keys, prs, have=None):
+    """(sha, took): the landing lock this run holds, and whether it took it now.
+
+    (None, False) when the overlay sets no lock. `have` is kept while the remote's
+    lock is still it. A free lock, or one older than landing_lock_hours, is taken
+    with a new commit pushed under a lease; any other lock exits 6."""
+    if "landing_lock" not in keys:
+        return None, False
+    lock = lock_read(keys)
+    if have and lock and lock[0] == have:
+        return have, False
+    if lock:
+        if datetime.now(timezone.utc) - lock[2] < timedelta(hours=int(keys["landing_lock_hours"])):
+            stop(6, held(keys, lock))
+        print(f"taking over the stale {held(keys, lock)}", file=sys.stderr)
+    who = f"{getpass.getuser()}@{socket.gethostname()}:{git('rev-parse', '--show-toplevel')[1]}"
+    subject = f"{SUBJECT}{who} landing " + " ".join(f"#{n}" for n in prs)
+    tree = git("hash-object", "-w", "-t", "tree", "/dev/null")[1]
+    # The token keeps two takes in one second from building one commit, which would both hold.
+    sha = git("commit-tree", tree, "-m", subject, "-m", secrets.token_hex(16))[1]
+    ref = f"refs/heads/{keys['landing_lock']}"
+    rc, out = git("push", "-q", f"--force-with-lease={ref}:{lock[0] if lock else ''}",
+                  keys["remote"], f"{sha}:{ref}")
+    if rc:
+        lock = lock_read(keys)
+        stop(6, held(keys, lock) if lock else f"the landing lock push was refused: {out}")
+    return sha, True
+
+
+def lock_release(keys, sha):
+    """Delete the landing lock while it is still `sha`; whether the remote accepted it."""
+    ref = f"refs/heads/{keys['landing_lock']}"
+    rc, out = git("push", "-q", f"--force-with-lease={ref}:{sha}", keys["remote"], f":{ref}")
+    if rc:
+        print(f"landing lock {sha[:12]} not released, the remote's lock is no longer it: {out}",
+              file=sys.stderr)
+    return not rc
 
 
 def tree_check(tip, sha, merge_base=None, expect=None):
@@ -123,6 +202,7 @@ def main(argv=None):
     ap.add_argument("--message-file", required=True)
     ap.add_argument("--merge-base")
     ap.add_argument("--expect-tree")
+    ap.add_argument("--lock", help="the landing lock sha this run already holds")
     ap.add_argument("--ref", help="read the overlay as committed at REV (overlay.py --ref)")
     a = ap.parse_args(argv)
 
@@ -154,20 +234,25 @@ def main(argv=None):
     if SPIKE in labels:
         pr_state.gh(["pr", "close", str(a.pr), "-R", keys["repo"]])
         stop(0, json.dumps({"status": "closed", "head": s["head"]}, indent=1))
-    why = tree_check(tip(), s["head"], expect=a.expect_tree)
-    if why:
-        stop(4, why)
-    title = pr["title"]
-    method = "merge" if AS_MERGE & labels else "squash"
-    if not title.endswith(f" (#{a.pr})"):
-        title += f" (#{a.pr})"  # GitHub does not add it on this endpoint
-    res = merge(keys["repo"], a.pr, s["head"], title, a.message_file, method)
-    print(json.dumps(res, indent=1))
-    if res.get("status") == "failed":  # GitHub can report a merge failed that it completed
-        pr = pull(keys["repo"], a.pr)
-        if pr.get("merged") and (pr.get("head") or {}).get("sha") == s["head"]:
-            stop(0, f"GitHub reports #{a.pr} merged at {s['head'][:12]}")
-    sys.exit(0 if res.get("status") == "merged" else 5)
+    lock, took = lock_take(keys, [a.pr], a.lock)
+    try:
+        why = tree_check(tip(), s["head"], expect=a.expect_tree)
+        if why:
+            stop(4, why)
+        title = pr["title"]
+        method = "merge" if AS_MERGE & labels else "squash"
+        if not title.endswith(f" (#{a.pr})"):
+            title += f" (#{a.pr})"  # GitHub does not add it on this endpoint
+        res = merge(keys["repo"], a.pr, s["head"], title, a.message_file, method)
+        print(json.dumps(res, indent=1))
+        if res.get("status") == "failed":  # GitHub can report a merge failed that it completed
+            pr = pull(keys["repo"], a.pr)
+            if pr.get("merged") and (pr.get("head") or {}).get("sha") == s["head"]:
+                stop(0, f"GitHub reports #{a.pr} merged at {s['head'][:12]}")
+        sys.exit(0 if res.get("status") == "merged" else 5)
+    finally:
+        if took:
+            lock_release(keys, lock)
 
 
 if __name__ == "__main__":
