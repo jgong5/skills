@@ -39,10 +39,12 @@ the developer's tree, and run `<import_check>` there when it is set.
   line-overrun escalation (`rules.md`, Escalations), so its size is yours
   to judge: script beyond what the spike's question needs is a finding,
   never an escalation.
-- **Credit a test with holding a defect only after you have seen it red**:
-  reinstate the pre-fix code (`git show`, line count preserved, nothing else
-  changed), run it, and record both counts and the failing test id and
-  assertion. **An inert pin on a required finding blocks APPROVE.**
+- **A claim about behaviour counts only once reproduced or cited to code**,
+  yours, the author's or another reviewer's. Credit a test with holding a
+  defect only after you have seen it red: reinstate the pre-fix code
+  (`git show`, line count preserved, nothing else changed), run it, and
+  record both counts and the failing test id and assertion. **An inert pin
+  on a required finding blocks APPROVE.**
 - The published-text rules (`rules.md`) over the PR's whole file set at its
   head, not only the added lines.
 - Except on a spike, rerun `line_count.py` (`rules.md`, Escalations) at
@@ -53,6 +55,10 @@ the developer's tree, and run `<import_check>` there when it is set.
   (The task record) puts it: under the umbrella with every brief part
   `plan.md` step 3 lists, or `agent-team/backlog`. One misfiled, or under
   the umbrella missing a part, is a finding.
+- Before judging a mechanism the PR adds, find the code that already does
+  the same job, outside the diff as well: a second copy is a finding, and
+  one whose behaviour already differs from the first is blocking, since
+  the same input then gets two answers.
 - Each choice the PR makes that the brief, the design and the Rulings leave
   open, against the principles: one that goes against them is a finding.
   A choice those already settled is not reopened here; if you think it
