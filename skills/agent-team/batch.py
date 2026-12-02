@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Land a batch of approved PRs, gated once as one tree.
 
-Usage: batch.py merge PR... --record FILE [--ref REV]
+Usage: batch.py merge PR... --record FILE [--lock SHA] [--ref REV]
        batch.py land --record FILE --message-dir DIR [--ref REV]
+       batch.py unlock [SHA] [--ref REV]
 
 Run from inside the repository. `merge` merges each approved head onto the
 integration tip in the order given, as local commits it never pushes, writes
@@ -14,6 +15,16 @@ order through land.py, DIR/<pr>.txt as each message, patching an unlinked
 child's base and pushing a base update wherever GitHub's own merge would not
 give the recorded tree.
 A merged PR is skipped, so a rerun resumes. Exits as land.py does.
+
+With `landing_lock` set in the overlay, the batch window holds land.py's
+landing lock. `merge` takes it first, or keeps --lock SHA while the remote's
+lock is still SHA; on a failure exit it releases a lock it took, and on
+success writes the lock to FILE as `lock`. `land` holds FILE's lock, or takes
+a fresh one when it is gone, checks before each PR that the remote's lock is
+still it (exit 6 if not), and releases it at every exit. `unlock SHA` deletes
+the lock only while it is SHA (exit 6 if not); bare `unlock` deletes the
+landing lock whoever holds it and prints its holder. Exit 6, from any of
+them, means another run holds the lock.
 """
 
 import argparse
@@ -45,7 +56,7 @@ def stack_of(repo, n):
                    for p in s.get("pull_requests", [])} - {n})
 
 
-def merge(keys, prs, record):
+def merge(keys, prs, record, lock=None):
     repo, branch = keys["repo"], keys["integration_branch"]
     spikes = [n for n in prs if land.SPIKE in {l["name"] for l in json.loads(pr_state.gh(
         ["pr", "view", str(n), "-R", repo, "--json", "labels"]))["labels"]}]
@@ -79,7 +90,8 @@ def merge(keys, prs, record):
         commit = git("commit-tree", tree, "-p", commit, "-p", s["head"], "-m", f"batch #{s['pr']}")[1]
         rows.append({"pr": s["pr"], "sha": s["head"], "branch": s["branch"], "base": base,
                      "tree": tree, "stack": stack_of(repo, s["pr"])})
-    Path(record).write_text(json.dumps({"tip": tip, "commit": commit, "prs": rows}, indent=1))
+    Path(record).write_text(json.dumps(
+        {"tip": tip, "commit": commit, "prs": rows, **({"lock": lock} if lock else {})}, indent=1))
     print(commit)
 
 
@@ -113,36 +125,60 @@ def base_update(keys, row, pr, tip):
 def land_all(keys, record, message_dir, ref=None):
     repo, branch = keys["repo"], keys["integration_branch"]
     rec = json.loads(Path(record).read_text())
-    message = lambda n: Path(message_dir) / f"{n}.txt"
-    missing = [str(message(r["pr"])) for r in rec["prs"] if not message(r["pr"]).is_file()]
-    if missing:
-        stop(2, "no message file: " + ", ".join(missing))
-    below, landed = git("rev-parse", rec["tip"] + "^{tree}")[1], set()
-    for row in rec["prs"]:
-        pr = settle(repo, branch, row, landed)
-        if pr["state"] == "MERGED":
+    lock, _ = land.lock_take(keys, [r["pr"] for r in rec["prs"]], rec.get("lock"))
+    try:
+        message = lambda n: Path(message_dir) / f"{n}.txt"
+        missing = [str(message(r["pr"])) for r in rec["prs"] if not message(r["pr"]).is_file()]
+        if missing:
+            stop(2, "no message file: " + ", ".join(missing))
+        below, landed = git("rev-parse", rec["tip"] + "^{tree}")[1], set()
+        for row in rec["prs"]:
+            pr = settle(repo, branch, row, landed)
+            if pr["state"] == "MERGED":
+                below = row["tree"]
+                landed.add(row["pr"])
+                continue
+            if lock:
+                now = land.lock_read(keys)
+                if not now or now[0] != lock:
+                    stop(6, f"lost the landing lock {lock[:12]} before #{row['pr']}: "
+                            + (land.held(keys, now) if now else "it is gone"))
+            tip = land.fetch_tip(keys["remote"], branch, row["pr"])
+            if git("rev-parse", tip + "^{tree}")[1] != below:
+                stop(4, f"{branch} @ {tip[:12]} is not the batch's tree below #{row['pr']}: "
+                        "something outside the batch landed")
+            if pr["baseRefName"] != branch and pr["baseRefName"] in {
+                    r["branch"] for r in rec["prs"] if r["pr"] in landed}:
+                pr_state.gh(["api", "-X", "PATCH", f"repos/{repo}/pulls/{row['pr']}", "-f",
+                             f"base={branch}"])
+            if pr["headRefOid"] == row["sha"] and land.tree_check(tip, row["sha"], expect=row["tree"]):
+                base_update(keys, row, pr, tip)
+            try:
+                land.main([str(row["pr"]), "--message-file", str(message(row["pr"])),
+                           "--expect-tree", row["tree"], "--merge-base", row["base"],
+                           *(["--ref", ref] if ref else []), *(["--lock", lock] if lock else [])])
+            except SystemExit as e:
+                if e.code:
+                    raise
             below = row["tree"]
             landed.add(row["pr"])
-            continue
-        tip = land.fetch_tip(keys["remote"], branch, row["pr"])
-        if git("rev-parse", tip + "^{tree}")[1] != below:
-            stop(4, f"{branch} @ {tip[:12]} is not the batch's tree below #{row['pr']}: "
-                    "something outside the batch landed")
-        if pr["baseRefName"] != branch and pr["baseRefName"] in {
-                r["branch"] for r in rec["prs"] if r["pr"] in landed}:
-            pr_state.gh(["api", "-X", "PATCH", f"repos/{repo}/pulls/{row['pr']}", "-f",
-                         f"base={branch}"])
-        if pr["headRefOid"] == row["sha"] and land.tree_check(tip, row["sha"], expect=row["tree"]):
-            base_update(keys, row, pr, tip)
-        try:
-            land.main([str(row["pr"]), "--message-file", str(message(row["pr"])),
-                       "--expect-tree", row["tree"], "--merge-base", row["base"],
-                       *(["--ref", ref] if ref else [])])
-        except SystemExit as e:
-            if e.code:
-                raise
-        below = row["tree"]
-        landed.add(row["pr"])
+    finally:
+        if lock:
+            land.lock_release(keys, lock)
+
+
+def unlock(keys, sha=None):
+    """Delete the landing lock: only while it is `sha` when given, else whoever holds it."""
+    if "landing_lock" not in keys:
+        stop(2, "the overlay sets no landing_lock")
+    lock = land.lock_read(keys)
+    if not lock:
+        stop(0, f"no landing lock {keys['landing_lock']} on {keys['remote']}")
+    if sha and lock[0] != sha:
+        stop(6, land.held(keys, lock))
+    if not land.lock_release(keys, lock[0]):
+        stop(6, "the landing lock moved while it was being deleted")
+    print("deleted: " + land.held(keys, lock))
 
 
 def main(argv=None):
@@ -151,19 +187,30 @@ def main(argv=None):
     m = sub.add_parser("merge")
     m.add_argument("prs", type=int, nargs="+")
     m.add_argument("--record", required=True)
+    m.add_argument("--lock", help="the landing lock sha this run already holds")
     l = sub.add_parser("land")
     l.add_argument("--record", required=True)
     l.add_argument("--message-dir", required=True)
-    for p in (m, l):
+    u = sub.add_parser("unlock")
+    u.add_argument("sha", nargs="?")
+    for p in (m, l, u):
         p.add_argument("--ref", help="read the overlay as committed at REV (overlay.py --ref)")
     a = ap.parse_args(argv)
     keys, _, problems = overlay.load(ref=a.ref)
     if problems:
         stop(2, "\n".join(problems))
     if a.cmd == "merge":
-        merge(keys, a.prs, a.record)
-    else:
+        lock, took = land.lock_take(keys, a.prs, a.lock)
+        try:
+            merge(keys, a.prs, a.record, lock)
+        except BaseException:
+            if took:
+                land.lock_release(keys, lock)
+            raise
+    elif a.cmd == "land":
         land_all(keys, a.record, a.message_dir, a.ref)
+    else:
+        unlock(keys, a.sha)
 
 
 if __name__ == "__main__":
