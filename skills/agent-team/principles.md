@@ -17,94 +17,77 @@ This list names no case on purpose: every project reads it, and an example
 from one project's domain pulls the reader toward that project's answer.
 The project's layer is where its own Rulings are linked.
 
-## The simplest solution that meets acceptance
+Acceptance and correctness come first; among the options that meet them,
+take the one whose cost over the code's life is lowest. Code is read,
+changed and kept working long after the task closes, and each principle
+below lowers one part of that cost: the code to read, how far a change
+reaches, how long a defect hides, and what a wrong decision costs to undo.
+Where two principles pull apart, that total decides.
+
+## KISS and YAGNI
 
 Take the option with the least code and the fewest moving parts that meets
-the acceptance targets; a gain past them does not pay for more code, because
-every line is read, reviewed and kept working after the task closes. Count
-what the next case of the same kind will cost too: an option that is
-shorter today but must be edited again for each new case is not the
-simpler one.
+acceptance, and build only for the cases the requirement names: every line
+is read, reviewed and kept working, and a need guessed at tends to arrive
+in another shape.
 
-## Measure before deciding
+- Use what the project already has, then the standard library and the
+  dependencies already installed, before writing or adding anything.
+- An option, mode, abstraction or layer waits until a second user needs it.
+- Narrow what is supported, never how a rule is written: a fix for a class
+  of cases covers the class (High cohesion, low coupling).
 
-When the choice turns on a number nobody has measured, measure it first and
-let the figures pick the option. An estimate argued from memory is how the
-wrong option gets built, and a measurement settles it for everyone at once.
+## High cohesion, low coupling
 
-## Reuse existing code and dependencies first
+What changes together lives together, each module changes for one reason,
+and a change lands in one module without crossing its boundary. When the
+structure blocks a change, fix the structure first, as its own
+behaviour-preserving step; when that outgrows the task or changes a public
+interface, escalate it rather than work around it. A change that must be
+repeated in several places, or that leaks through a boundary, is missed in
+one of them sooner or later.
 
-Use what the project already has, then the standard library and the
-dependencies already installed, before writing or adding anything. A second
-copy drifts from the first, and a new dependency costs every install.
+- Each decision, piece of state, mapping and external system has one home,
+  and state lives with the code that changes it; input is cleaned once, at
+  the trust boundary; one job is done one way, the way the code beside it
+  already does it. This is DRY for decisions, not for code that merely
+  looks alike.
+- A rule that names a class of cases is written once over the class, not
+  as a list of the members seen, and fixed where it is shared, not in each
+  caller; the next case then touches one place.
+- Dependencies point one way, through each module's public entry; a callee
+  takes the fields it reads, not the record they sit in; a public interface
+  takes its own types, never an internal form; a hook several parts use
+  takes registrations, so none overwrites another.
 
-## No generality for speculative needs
+## Make illegal states unrepresentable; fail fast
 
-Build for the cases the requirement names; an option, mode, extension point
-or abstraction no one needs yet waits until a second user does. Where an
-abstraction already exists, a new case goes behind it, never in a branch
-beside it. Generality costs now, and the need it guesses at tends to arrive
-in another shape; this narrows what is supported, never how a fix is
-written (the next principle).
+Let the structure refuse what is wrong instead of a runtime check or a
+comment, and let a case nothing handles fail where it enters. A defect the
+structure cannot express costs nothing; one that passes silently surfaces
+far from its cause.
 
-## A fix covers the class its reason names
+- A value that is valid only in one mode lives inside that mode's
+  structure.
+- A lifecycle is one object with an explicit state, keyed by an id that is
+  never reused while it lives.
+- Inputs pass a list of what is read, never a list of what is refused;
+  matches name the cases they take, never all but one; a setting that
+  would take no effect is refused when it is validated. A new field, variant
+  or setting is then handled or refused, never silently absorbed.
 
-When the reason for a change applies to a class of things, write the change
-as one rule over that class, not a list of the members seen so far: no list
-of kinds, functions, files, nodes, models or architectures where the reason
-names all of them. A list grows by one escalation and one patch for each
-member found later, and each patch looks like a new problem. Narrow the
-scope, what is supported, as the requirement does; not the mechanism. When
-a narrow stopgap is chosen anyway, its code comment says it is one, a test
-fails when what it stands in for changes, and an issue tracks the general
-fix.
+## Measure first; prefer two-way doors
 
-## Fix shared code, not callers
+When a choice turns on a number nobody has measured, measure it and let the
+figures pick; between options that meet acceptance alike, take the one
+cheaper to undo, a two-way door. An estimate argued from memory is how the
+wrong option gets built, and a choice made on partial knowledge is cheap to
+correct only when it can be backed out.
 
-When shared code is wrong, fix it there once instead of working around it in
-each caller (`rules.md`, Escalations, counts the caller-side patch as a
-defect). Every caller left unpatched stays broken, and the workaround hides
-the cause from the next reader. Code that is right but owned upstream, on
-which the change only depends, is restated on this side under a test that
-fails when the upstream behaviour changes, rather than edited there.
-
-## Dependencies point one way, coupled by the data used
-
-Keep the layers and package boundaries the project has: a lower layer does
-not import an upper one, a module reaches another through its public entry,
-a callee takes the fields it reads rather than the record they sit in, and
-a host is extended through the hook it provides. Add no layer for a single
-use. When a change cannot be made without breaking a boundary or working
-around it, fix the structure first, as its own behaviour-preserving step;
-when that outgrows the task or changes a public interface, escalate it
-rather than add the workaround. A dependency that crosses a boundary or
-rides a whole record carries every change on the far side into this code,
-unseen in the signature.
-
-## Each decision and each piece of state has one owner
-
-A rule that more than one place applies lives in one module and the others
-call it; state is changed by the module that owns it; an external system is
-reached from one place. Two copies of a decision drift apart, and state that
-several modules change makes call order a contract no signature states.
-
-## Prefer reversible choices
-
-Between options that meet acceptance alike, take the one cheaper to undo:
-off by default behind a flag, added beside the old path rather than replacing
-it. A choice made on partial knowledge is cheap to correct only when it can
-be backed out.
-
-## Follow the project's existing conventions
-
-Name, place and shape new code the way the code beside it already does,
-unless changing that convention is the requirement. A reader learns one
-convention per job; a second one for the same job costs every later reader.
-
-## Change public interfaces only when the requirement does
-
-Keep the commands, flags, file formats and APIs that others call as they are
-unless the requirement changes them, and extend an existing one before adding
-another. Callers outside the change break without warning, and a published
-interface is hard to take back. This is about what others call; an internal
-signature takes only what it reads (Dependencies point one way).
+- Measure the number the choice turns on before building on it.
+- Prefer off by default behind a flag, added beside the old path rather
+  than replacing it; change what others call, commands, flags, file formats
+  and APIs, only when the requirement does, and extend before adding.
+- A narrow stopgap, chosen anyway, says so in its code comment, has a test
+  that fails when what it stands in for changes, and has an issue for the
+  general fix.

@@ -55,7 +55,8 @@ SUBJECT = "landing lock: "
 
 def git(*args):
     r = subprocess.run(["git", *args], capture_output=True, text=True)
-    return r.returncode, r.stdout.strip()
+    # A failure's reason is on stderr; merge-tree reports its conflicts on stdout.
+    return r.returncode, (r.stdout + r.stderr if r.returncode else r.stdout).strip()
 
 
 def stop(code, msg):
