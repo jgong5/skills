@@ -269,3 +269,15 @@ def test_gate_jobs_defaults_to_max_tasks_and_must_be_positive(tmp_path, monkeypa
     keys, _, problems = overlay.load()
     assert problems == ["gate_jobs must be a positive integer, got '0'"]
     assert keys["max_tasks"] == "5"
+
+
+def test_landing_lock_is_absent_unless_set_and_its_hours_default_to_2_and_must_be_positive(
+        tmp_path, monkeypatch):
+    main = repo_with(tmp_path, monkeypatch, GOOD)
+    keys, _, problems = overlay.load()
+    assert problems == [] and "landing_lock" not in keys and keys["landing_lock_hours"] == "2"
+    (main / ".claude" / "agent-team.md").write_text(
+        GOOD.replace("max_tasks: 3", "landing_lock: lock\nlanding_lock_hours: 0"))
+    keys, _, problems = overlay.load()
+    assert problems == ["landing_lock_hours must be a positive integer, got '0'"]
+    assert keys["landing_lock"] == "lock"

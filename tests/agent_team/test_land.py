@@ -1,8 +1,12 @@
 """land.py against real git repositories, with gh replaced by a recording fake."""
 
+import getpass
 import json
+import os
+import socket
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -400,3 +404,221 @@ def test_an_approved_spike_pr_is_closed_unmerged_and_a_held_one_is_not(
     assert run(monkeypatch) == 0
     assert calls == [["pr", "view"], ["pr", "close"]]
     assert json.loads(capsys.readouterr().out) == {"status": "closed", "head": fake_gh.head}
+
+
+LOCK_OVERLAY = OVERLAY.replace("remote: origin\n", "remote: origin\nlanding_lock: lock\n")
+KEYS = {"remote": "origin", "landing_lock": "lock", "landing_lock_hours": "2"}
+
+
+@pytest.fixture
+def other(repo, tmp_path, monkeypatch):
+    """The landing lock set in `repo`'s clone; returns a second clone of the same remote."""
+    for k in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{k}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{k}_EMAIL", "t@t")
+    (repo.work / ".claude" / "agent-team.md").write_text(LOCK_OVERLAY)
+    git(tmp_path, "clone", "-q", str(repo.remote), str(tmp_path / "other"))
+    return tmp_path / "other"
+
+
+def elsewhere(path, fn, *args):
+    """`fn(*args)` run from `path`, as another run in another clone would."""
+    here = os.getcwd()
+    os.chdir(path)
+    try:
+        return fn(*args)
+    finally:
+        os.chdir(here)
+
+
+def lock_at(repo):
+    return git(repo.work, "ls-remote", str(repo.remote), "refs/heads/lock").split("\t")[0] or None
+
+
+def ago(hours):
+    """A GIT_COMMITTER_DATE `hours` before now."""
+    return f"@{int(time.time() - hours * 3600)} +0000"
+
+
+def spy_release(monkeypatch):
+    """Record each (sha, accepted) land.main's lock release returns."""
+    real, released = land.lock_release, []
+
+    def release(keys, sha):
+        released.append((sha, real(keys, sha)))
+        return released[-1][1]
+
+    monkeypatch.setattr(land, "lock_release", release)
+    return released
+
+
+def test_a_held_lock_refuses_a_landing_from_another_clone_until_it_is_released(
+        repo, other, fake_gh, monkeypatch, capsys):
+    fake_gh.head = branch_with(repo, ("g", "new"))
+    held, took = elsewhere(other, land.lock_take, KEYS, [5, 6])
+    assert took and lock_at(repo) == held
+    refs = git(repo.work, "ls-remote", str(repo.remote))
+    assert run(monkeypatch) == 6
+    out = capsys.readouterr().out
+    holder = f"{getpass.getuser()}@{socket.gethostname()}:{other.resolve()} landing #5 #6"
+    assert f"landing lock lock ({held[:12]}) is held by {holder} since " in out
+    assert out.rstrip().endswith(" min)") and time.strftime("%Y-%m-%d", time.gmtime()) in out
+    assert git(repo.work, "ls-remote", str(repo.remote)) == refs and fake_gh.puts() == []
+    assert elsewhere(other, land.lock_release, KEYS, held) is True
+    assert run(monkeypatch) == 0
+    assert len(fake_gh.puts()) == 1 and lock_at(repo) is None
+
+
+def test_two_lock_takes_in_one_second_build_different_commits(repo, other, monkeypatch):
+    for k in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{k}_DATE", ago(0))
+    first, _ = land.lock_take(KEYS, [7])
+    assert land.lock_release(KEYS, first)
+    second, _ = land.lock_take(KEYS, [7])
+    assert second != first and lock_at(repo) == second
+    assert git(repo.work, "log", "-1", "--format=%cd", first) == git(
+        repo.work, "log", "-1", "--format=%cd", second)
+
+
+@pytest.mark.parametrize("case, code", [("lands", 0), ("held", 3), ("tree", 4), ("fails", 5)])
+def test_no_lock_is_left_after_a_landing_or_any_of_its_failure_exits(
+        repo, other, fake_gh, monkeypatch, case, code):
+    fake_gh.head = branch_with(repo, ("g", "new"))
+    if case == "held":
+        fake_gh.holds = ["need human on the PR"]
+    if case == "tree":
+        repo.land_on_tip(("h", "other"))
+    if case == "fails":
+        fake_gh.polls = ["pending", "failed"]
+    released = spy_release(monkeypatch)
+    assert run(monkeypatch) == code
+    assert lock_at(repo) is None
+    # A hold stops before the lock is taken; every later exit took it and released it.
+    assert [ok for _, ok in released] == ([] if case == "held" else [True])
+
+
+def test_a_landing_given_its_runs_lock_leaves_it_and_takes_a_fresh_one_once_it_is_gone(
+        repo, other, fake_gh, monkeypatch):
+    fake_gh.head = branch_with(repo, ("g", "new"))
+    mine, _ = land.lock_take(KEYS, [7, 8])
+    release = land.lock_release
+    released = spy_release(monkeypatch)
+    assert run(monkeypatch, "--lock", mine) == 0
+    assert lock_at(repo) == mine and released == []
+    assert release(KEYS, mine)
+    fake_gh.polls = ["merged"]
+    assert run(monkeypatch, "--lock", mine) == 0
+    assert lock_at(repo) is None
+    (fresh, ok), = released
+    assert ok and fresh != mine
+
+
+@pytest.mark.parametrize("reuse", [True, False])
+def test_a_spike_closed_while_a_lock_is_held_exits_0_and_leaves_the_lock(
+        repo, other, fake_gh, monkeypatch, reuse):
+    fake_gh.head = branch_with(repo, ("f", "mine"))
+    mine, _ = elsewhere(other, land.lock_take, KEYS, [7])
+
+    def github(args, check=True):
+        if args[:2] == ["pr", "view"]:
+            return json.dumps({"title": "Measure it", "labels": [{"name": "agent-team/spike"}]})
+        if args[:2] == ["pr", "close"]:
+            return ""
+        return fake_gh(args, check)
+
+    monkeypatch.setattr(pr_state, "gh", github)
+    assert run(monkeypatch, *(["--lock", mine] if reuse else [])) == 0
+    assert lock_at(repo) == mine
+
+
+def test_with_landing_lock_unset_no_lock_is_taken_and_no_remote_ref_moves(
+        repo, fake_gh, monkeypatch):
+    fake_gh.head = branch_with(repo, ("g", "new"))
+    refs = git(repo.work, "ls-remote", str(repo.remote))
+    real, calls = land.git, []
+    monkeypatch.setattr(land, "git", lambda *a: calls.append(a) or real(*a))
+    assert land.lock_take({"remote": "origin", "landing_lock_hours": "2"}, [7]) == (None, False)
+    assert calls == []
+    assert run(monkeypatch) == 0
+    assert git(repo.work, "ls-remote", str(repo.remote)) == refs
+    assert not [c for c in calls if c[0] in ("push", "commit-tree", "ls-remote")]
+    assert not [c for c in calls if any("lock" in str(x) for x in c)]
+
+
+def test_a_lock_older_than_landing_lock_hours_is_taken_over_and_a_younger_one_is_not(
+        repo, other, fake_gh, monkeypatch, capsys):
+    fake_gh.head = branch_with(repo, ("g", "new"))
+    monkeypatch.setenv("GIT_COMMITTER_DATE", ago(1))
+    young, _ = elsewhere(other, land.lock_take, KEYS, [5])
+    monkeypatch.delenv("GIT_COMMITTER_DATE")
+    assert run(monkeypatch) == 6
+    assert lock_at(repo) == young and fake_gh.puts() == []
+    assert elsewhere(other, land.lock_release, KEYS, young)
+
+    monkeypatch.setenv("GIT_COMMITTER_DATE", ago(3))
+    old, _ = elsewhere(other, land.lock_take, KEYS, [5])
+    monkeypatch.delenv("GIT_COMMITTER_DATE")
+    (repo.work / ".claude" / "agent-team.md").write_text(
+        LOCK_OVERLAY.replace("landing_lock: lock", "landing_lock: lock\nlanding_lock_hours: 4"))
+    assert run(monkeypatch) == 6  # three hours is young under a four-hour limit
+    assert lock_at(repo) == old
+    capsys.readouterr()
+    (repo.work / ".claude" / "agent-team.md").write_text(LOCK_OVERLAY)
+    released = spy_release(monkeypatch)
+    assert run(monkeypatch) == 0
+    assert f"taking over the stale landing lock lock ({old[:12]})" in capsys.readouterr().err
+    assert len(fake_gh.puts()) == 1 and lock_at(repo) is None
+    assert [ok for _, ok in released] == [True] and released[0][0] != old
+
+
+@pytest.mark.parametrize("parent", [False, True])
+def test_a_lock_branch_that_is_no_landing_lock_exits_2_and_is_left_alone(
+        repo, other, fake_gh, monkeypatch, capsys, parent):
+    fake_gh.head = branch_with(repo, ("g", "new"))
+    if parent:  # a lock's subject on a commit with a parent
+        tree = git(repo.work, "rev-parse", "HEAD^{tree}")
+        stranger = git(repo.work, "commit-tree", tree, "-p", repo.base, "-m", "landing lock: me")
+    else:  # the integration branch's first commit: parentless, another subject
+        stranger = repo.base
+    git(repo.work, "push", "-q", "origin", f"{stranger}:refs/heads/lock")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", ago(3))  # old enough to take over, were it a lock
+    assert run(monkeypatch) == 2
+    assert "lock on origin is not a landing lock" in capsys.readouterr().out
+    assert lock_at(repo) == stranger and fake_gh.puts() == []
+
+
+def test_a_run_whose_lock_was_taken_over_releases_nothing_and_keeps_its_exit_code(
+        repo, other, fake_gh, monkeypatch, capsys):
+    fake_gh.head = branch_with(repo, ("g", "new"))
+    monkeypatch.setenv("GIT_COMMITTER_DATE", ago(3))  # this run's own lock is stale from the start
+    taken = []
+
+    def github(args, check=True):
+        if args[:3] == ["api", "-X", "PUT"]:  # mid-landing, another run takes the stale lock over
+            monkeypatch.delenv("GIT_COMMITTER_DATE")
+            taken.append(elsewhere(other, land.lock_take, KEYS, [9]))
+        return fake_gh(args, check)
+
+    monkeypatch.setattr(pr_state, "gh", github)
+    released = spy_release(monkeypatch)
+    assert run(monkeypatch) == 0
+    (new, took), = taken
+    assert took and lock_at(repo) == new
+    assert [ok for _, ok in released] == [False]
+    assert "(stale info)" in capsys.readouterr().err  # git's reason, from its stderr
+
+
+def test_a_take_that_read_no_lock_is_refused_by_its_lease_when_another_clone_holds_one(
+        repo, other, fake_gh, monkeypatch, capsys):
+    fake_gh.head = branch_with(repo, ("g", "new"))
+    theirs, _ = elsewhere(other, land.lock_take, KEYS, [5])
+    real, reads = land.lock_read, []
+
+    def read(keys):  # the first read misses the lock, as if the other take landed just after it
+        reads.append(keys)
+        return None if len(reads) == 1 else real(keys)
+
+    monkeypatch.setattr(land, "lock_read", read)
+    assert run(monkeypatch) == 6
+    assert f"landing lock lock ({theirs[:12]}) is held by " in capsys.readouterr().out
+    assert lock_at(repo) == theirs and fake_gh.puts() == []
