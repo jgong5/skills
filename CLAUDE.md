@@ -341,3 +341,6 @@ file" by name, so reword either here and `auto.md` with it.
   agent-team's default list (`skills/agent-team/principles.md`).
 - `auto-item-brief.md`: how an auto item without a complete brief gets one
   without the owner ([#278](https://github.com/jgong5/skills/issues/278)).
+- `landing-lock.md`: an optional lock on the remote that keeps runs
+  sharing an integration branch from landing inside each other's landing
+  window ([#290](https://github.com/jgong5/skills/issues/290)).
