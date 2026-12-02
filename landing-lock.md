@@ -102,7 +102,7 @@ branch and, for a base update, a PR branch is pushed or deleted -- as at
 ### S7. Release (A5, A6)
 
 ```
-code, tests and docs -> marketplace.json agent-team 0.24.0
+code, tests and docs -> marketplace.json agent-team 0.25.0
   -> gate_task exit 0 -> claude plugin validate . (host) exit 0
 ```
 
@@ -224,9 +224,10 @@ code, tests and docs -> marketplace.json agent-team 0.24.0
 13. **A failed release warns on stderr and keeps the exit code.** The lock
     goes stale and is recovered as any other. Rejected: its own exit code,
     which would report a completed landing as failed.
-14. **agent-team 0.24.0.** Basis: code: `.claude-plugin/marketplace.json`
+14. **agent-team 0.25.0.** Basis: code: `.claude-plugin/marketplace.json`
     history, a minor bump for a new feature (`auto-item-brief.md`
-    decision 11). Rejected: 0.23.1, a correction's bump.
+    decision 11). Rejected: 0.23.1, a correction's bump; 0.24.0, which
+    #297 released without the lock.
 
 ## Simpler alternative
 
@@ -276,7 +277,7 @@ the design (decision 2), and this repository is not a fork.
     pass's window (decision 11). Goal 3.
   - `README.md`: one sentence on `landing_lock` in The project overlay.
     Goal 5.
-  - `.claude-plugin/marketplace.json`: agent-team 0.24.0 (decision 14).
+  - `.claude-plugin/marketplace.json`: agent-team 0.25.0 (decision 14).
     Goal 5.
   - `tests/agent_team/`: tests whose names contain `lock`, against bare
     remotes with two clones.
@@ -294,5 +295,5 @@ the design (decision 2), and this repository is not a fork.
   - A4: `land.py`, `batch.py`; tests: a lock older than the limit is taken
     over, a younger one is not, `batch.py unlock` removes one.
   - A5: the whole change under `gate_task`.
-  - A6: `overlay.md` row, `marketplace.json` 0.24.0, `claude plugin
+  - A6: `overlay.md` row, `marketplace.json` 0.25.0, `claude plugin
     validate .`.

@@ -467,7 +467,10 @@ use when they talk to you. The optional `gate_targeted` key names a faster
 gate that selects the tests a change reaches; developers and reviewers run
 it instead of the full gate, which still runs on every batch before
 landing. When a batch goes red, each PR is gated alone, `gate_jobs` at a
-time (default: `max_tasks`). The full key table is in
+time (default: `max_tasks`). Runs that share an integration branch, on one
+machine or several, can set `landing_lock` to a branch name: each landing
+then holds that branch on the remote as a lock, and a run refused it lands
+nothing that pass. The full key table is in
 [`skills/agent-team/overlay.md`](skills/agent-team/overlay.md).
 
 ### Safety model

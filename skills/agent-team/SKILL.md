@@ -187,7 +187,11 @@ only until its final report.
    below it. A PR whose holds name `contains commits of #A, closed
    unmerged` carries commits nobody approved: apply the item's escalation
    label and post the ruling request (`rules.md`, Escalations). Only a
-   Ruling on the PR after #A closed lifts that hold.
+   Ruling on the PR after #A closed lifts that hold. Exit 6 from
+   `land.py` or `batch.py` means another run holds the landing lock: land
+   nothing more this pass, end any window the pass holds with `batch.py
+   unlock <its sha>` (`land.md`, Landing lock), report the holder and time
+   the exit printed, and go on.
 3. **Review.** Dispatch a reviewer (below) for each PR whose turn is
    `reviewer` and that has no agent of yours running on it.
 4. **Develop.** Dispatch the PR's developer for each PR whose turn is
