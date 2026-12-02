@@ -8,6 +8,7 @@ import pytest
 import batch
 import land
 import pr_state
+from test_land import KEYS, elsewhere, lock_at
 
 OVERLAY = """---
 repo: me/proj
@@ -281,3 +282,137 @@ def test_merge_given_only_spikes_stops_and_writes_no_record(gh, capsys):
     assert e.value.code == 3
     assert "#1" in capsys.readouterr().out
     assert not (w / "rec.json").exists()
+
+
+LOCK_OVERLAY = OVERLAY.replace("remote: origin\n", "remote: origin\nlanding_lock: lock\n")
+
+
+@pytest.fixture
+def other(gh, tmp_path):
+    """The landing lock set, PRs #1 and #2 open on the tip; returns a second clone."""
+    w = gh.work
+    (w / ".claude" / "agent-team.md").write_text(LOCK_OVERLAY)
+    commit(w, ("f", "a"))
+    git(w, "push", "-q", "origin", "dev")
+    open_pr(gh, 1, "dev", commit(w, ("x", "1")))
+    git(w, "checkout", "-q", "-B", "t2", "origin/dev")
+    open_pr(gh, 2, "dev", commit(w, ("y", "1")))
+    git(tmp_path, "clone", "-q", str(gh.remote), str(tmp_path / "other"))
+    return tmp_path / "other"
+
+
+def run(*argv):
+    """batch.py's exit code."""
+    try:
+        batch.main([str(a) for a in argv])
+    except SystemExit as e:
+        return e.code
+    return 0
+
+
+def record(gh, name="rec.json"):
+    return json.loads((gh.work / name).read_text())
+
+
+def test_a_held_lock_refuses_a_batch_merge_from_another_clone_until_it_is_released(
+        gh, other, capsys):
+    held, _ = elsewhere(other, land.lock_take, KEYS, [5])
+    refs = git(gh.work, "ls-remote", str(gh.remote))
+    assert run("merge", 1, 2, "--record", "rec.json") == 6
+    out = capsys.readouterr().out
+    assert f"({held[:12]}) is held by " in out and f":{other.resolve()} landing #5 since " in out
+    assert out.rstrip().endswith(" min)")
+    assert git(gh.work, "ls-remote", str(gh.remote)) == refs and not (gh.work / "rec.json").exists()
+    assert elsewhere(other, land.lock_release, KEYS, held)
+
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    assert record(gh)["lock"] == lock_at(gh)
+    assert run("land", "--record", "rec.json", "--message-dir", "msgs") == 0
+    assert gh.prs[1]["state"] == gh.prs[2]["state"] == "MERGED" and lock_at(gh) is None
+
+
+@pytest.mark.parametrize("case, code", [("held", 3), ("tree", 4), ("fails", 5)])
+def test_no_lock_is_left_after_a_batch_landing_fails(gh, other, monkeypatch, case, code):
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    assert lock_at(gh) == record(gh)["lock"]
+    if case == "held":
+        gh.prs[1]["labels"] = ["agent-team/hold-landing"]
+    if case == "tree":
+        git(gh.work, "checkout", "-q", "-B", "o", "origin/dev")
+        git(gh.work, "push", "-q", "origin", f"{commit(gh.work, ('o', '1'))}:dev")
+    if case == "fails":
+        monkeypatch.setattr(gh, "merge", lambda n, args: "failed")
+    assert run("land", "--record", "rec.json", "--message-dir", "msgs") == code
+    assert lock_at(gh) is None
+
+
+@pytest.mark.parametrize("given", [False, True])
+@pytest.mark.parametrize("case, code", [("spikes", 3), ("held", 3), ("conflict", 4)])
+def test_a_failed_batch_merge_releases_a_lock_it_took_and_keeps_one_it_was_given(
+        gh, other, case, code, given):
+    prs = [1, 2]
+    if case == "spikes":
+        gh.prs[1]["labels"] = gh.prs[2]["labels"] = [land.SPIKE]
+    if case == "held":
+        gh.prs[2]["labels"] = ["agent-team/hold-landing"]
+    if case == "conflict":
+        git(gh.work, "checkout", "-q", "-B", "t3", "origin/dev")
+        open_pr(gh, 3, "dev", commit(gh.work, ("x", "3")))
+        prs = [1, 3]
+    mine = land.lock_take(KEYS, [9])[0] if given else None
+    assert run("merge", *prs, "--record", "rec.json", *(["--lock", mine] if given else [])) == code
+    assert lock_at(gh) == mine and not (gh.work / "rec.json").exists()
+
+
+def test_a_lock_replaced_between_two_landings_stops_the_batch_and_survives_it(
+        gh, other, monkeypatch, capsys):
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    mine, taken = record(gh)["lock"], []
+    real = gh.merge
+
+    def merge_then_lose_the_lock(n, args):
+        """Another run clears this run's lock by hand and takes its own."""
+        assert elsewhere(other, land.lock_release, KEYS, mine)
+        taken.append(elsewhere(other, land.lock_take, KEYS, [9])[0])
+        return real(n, args)
+
+    monkeypatch.setattr(gh, "merge", merge_then_lose_the_lock)
+    assert run("land", "--record", "rec.json", "--message-dir", "msgs") == 6
+    assert f"lost the landing lock {mine[:12]} before #2: " in capsys.readouterr().out
+    assert gh.prs[1]["state"] == "MERGED" and gh.prs[2]["state"] == "OPEN"
+    assert taken and lock_at(gh) == taken[0]
+
+
+def test_a_merge_given_a_gone_lock_records_a_fresh_one_which_unlock_of_the_old_leaves(gh, other):
+    gone, _ = land.lock_take(KEYS, [9])
+    assert land.lock_release(KEYS, gone)
+    assert run("merge", 1, "--record", "r1.json", "--lock", gone) == 0
+    fresh = record(gh, "r1.json")["lock"]
+    assert fresh != gone and lock_at(gh) == fresh
+    assert run("merge", 1, "--record", "r2.json", "--lock", gone) == 6
+    assert run("unlock", gone) == 6 and lock_at(gh) == fresh
+    assert run("merge", 1, "--record", "r3.json", "--lock", fresh) == 0
+    assert record(gh, "r3.json")["lock"] == fresh == lock_at(gh)
+    assert run("unlock", fresh) == 0 and lock_at(gh) is None
+
+
+def test_with_landing_lock_unset_no_record_has_a_lock_and_no_lock_ref_is_pushed(gh, other):
+    (gh.work / ".claude" / "agent-team.md").write_text(OVERLAY)
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    assert "lock" not in record(gh)
+    assert run("land", "--record", "rec.json", "--message-dir", "msgs") == 0
+    assert gh.prs[1]["state"] == gh.prs[2]["state"] == "MERGED"
+    heads = git(gh.work, "ls-remote", "--heads", str(gh.remote)).split()[1::2]
+    assert sorted(heads) == ["refs/heads/dev", "refs/heads/task-1", "refs/heads/task-2"]
+
+
+def test_unlock_clears_another_runs_lock_and_leaves_a_branch_that_is_no_landing_lock(
+        gh, other, capsys):
+    held, _ = elsewhere(other, land.lock_take, KEYS, [5])
+    assert run("unlock") == 0
+    assert f"deleted: landing lock lock ({held[:12]}) is held by " in capsys.readouterr().out
+    assert lock_at(gh) is None
+    stranger = git(gh.work, "rev-parse", "origin/dev")
+    git(gh.work, "push", "-q", "origin", f"{stranger}:refs/heads/lock")
+    assert run("unlock") == 2 and run("unlock", stranger) == 2
+    assert lock_at(gh) == stranger
