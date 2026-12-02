@@ -122,13 +122,14 @@ the PRs in landing order (bottom-first through each stack):
    [--ref <ref>]`,
    with one `<pr>.txt` per PR written as for Land one PR, lands each PR in
    order through `land.py` with `--expect-tree <its recorded tree>`. It
-   holds the record's `lock`, passes it to each `land.py` as `--lock`, and
-   releases it at every exit, which ends the window.
+   holds the record's `lock`, or a fresh one when that is gone (a rerun
+   after a stop), passes it to each `land.py` as `--lock`, and releases it
+   at every exit, which ends the window.
 
 Before each PR, `batch.py land` stops (exit 4) if the tip's tree is not the
 batch's tree below that PR -- something outside the batch has landed, so the
 gate no longer covers it; merge again. It stops (exit 6) if the remote's
-lock is no longer the record's: another run took it over. It gives GitHub
+lock is no longer the one it holds: another run took it over. It gives GitHub
 a moment to retarget and rebase a linked child of a PR it landed, and
 patches an unlinked child's base to `<integration_branch>` itself. Where GitHub's merge of the
 approved head would not give the recorded tree, it pushes a base update: a
@@ -175,7 +176,8 @@ does not apply.
   checkout path and the PRs it lands) and when it took the lock;
   `SKILL.md` (One pass step 2) says what the pass does next.
 - **Ending a window early.** `batch.py unlock <sha>` deletes the lock only
-  while it is still `<sha>`, and exits 6 otherwise. A red batch with
+  while it is still `<sha>`; it exits 6 while another lock is there, and 0
+  when there is none. A red batch with
   nothing left to land ends its window this way, so the lock is not left
   to go stale.
 - **Stale takeover.** A lock older than `landing_lock_hours` is taken over
