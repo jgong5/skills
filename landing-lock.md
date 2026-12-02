@@ -153,15 +153,15 @@ code, tests and docs -> marketplace.json agent-team 0.25.0
 5. **Keys: `landing_lock: <branch>` (optional) and `landing_lock_hours`,
    default `2`, in `overlay.py`'s `DEFAULTS` and `INTEGER`.** Basis:
    goals 2 and 4; code: `skills/agent-team/overlay.py: DEFAULTS, INTEGER`,
-   which hold `max_tasks` and `split_loc` the same way; principle: Follow
-   the project's existing conventions. Rejected: a default applied only
-   when `landing_lock` is set, a second defaulting path.
+   which hold `max_tasks` and `split_loc` the same way;
+   principle: High cohesion, low coupling. Rejected: a default applied
+   only when `landing_lock` is set, a second defaulting path.
 6. **Takeover and the manual clear act only on a landing lock**: a
    parentless commit whose subject opens `landing lock:`. Anything else at
    that name is exit 2, naming the branch. Basis: a takeover is a forced
    push, and aimed at the integration branch with a tip older than the
-   limit it would replace it; principle: A fix covers the class its reason
-   names. Rejected: an `overlay.py` check that `landing_lock` differs from
+   limit it would replace it; principle: High cohesion, low coupling.
+   Rejected: an `overlay.py` check that `landing_lock` differs from
    `integration_branch`, which covers one branch of the class.
 7. **The scripts take and release the lock themselves.** `land.py` takes
    it after the hold and base checks and the spike close, right before the
@@ -201,9 +201,9 @@ code, tests and docs -> marketplace.json agent-team 0.25.0
    already has subcommands. Rejected: a new script for one command.
 10. **The lock code lives in `land.py`**, beside `git`, `stop` and
     `fetch_tip`. Basis: code: `skills/agent-team/batch.py` imports
-    `from land import git, stop`; principle: Each decision and each piece
-    of state has one owner. Rejected: a new `lock.py` module, a file and
-    an import for helpers the shared module already hosts.
+    `from land import git, stop`; principle: High cohesion, low coupling.
+    Rejected: a new `lock.py` module, a file and an import for helpers
+    the shared module already hosts.
 11. **Exit 6 means the lock is held by another run**, from both scripts,
     and from `batch.py land` when its lock was taken over before a PR.
     `SKILL.md` One pass step 2 then lands nothing more this pass, ends any
@@ -218,7 +218,7 @@ code, tests and docs -> marketplace.json agent-team 0.25.0
     taken over; `batch.py land` checks before each PR that the remote's
     lock is still its own (exit 6 if not). A project with longer gates
     raises `landing_lock_hours`. Basis: goal 4 protects a holder within the
-    limit; principle: The simplest solution that meets acceptance.
+    limit; principle: KISS and YAGNI.
     Rejected: refreshing the lock while the gate runs, which needs a
     process alive across a gate step the orchestrator runs.
 13. **A failed release warns on stderr and keeps the exit code.** The lock
