@@ -31,7 +31,9 @@ order:
    skips a step the design must take, is blocking.
 3. **The simpler alternative.** The document names one and why it lost. If
    it, or yours, meets every acceptance item and no principle or Ruling
-   rules it out, the rejection fails: blocking.
+   rules it out, the rejection fails: blocking. An alternative that lists
+   the cases seen where the decision's reason names their whole class is
+   not simpler (`principles.md`, A fix covers the class its reason names).
 4. **Consistency.** No decision contradicts a decision in the indexed
    design documents, a Ruling on the umbrella or its issues, or a
    principle, unless the document names the conflict and what settles it.

@@ -11,13 +11,14 @@ branch), and continue from step 3.
 
 ## 1. Read and claim
 
-Read `<design_entry>` first, then `rules.md`, the issue's body and comments,
-and the handoff of each issue it depends on: its closing comment, or,
-while it is open, its PR's body and thread. Check delivery
-(`rules.md`). Unless the orchestrator says it already claimed the issue,
-claim it: assign it (`gh issue edit <n> --add-assignee @me`) and comment
-`Claimed: branch task-<n>.` It names the branch only: when the orchestrator
-claims, no worktree exists yet, so a path would be false.
+Read `<design_entry>` first, then `rules.md`, the principles
+(`<skill-dir>/principles.md` with the project's layer, as that file says), the
+issue's body and comments, and the handoff of each issue it depends on: its
+closing comment, or, while it is open, its PR's body and thread. Check
+delivery (`rules.md`). Unless the orchestrator says it already claimed the
+issue, claim it: assign it (`gh issue edit <n> --add-assignee @me`) and
+comment `Claimed: branch task-<n>.` It names the branch only: when the
+orchestrator claims, no worktree exists yet, so a path would be false.
 
 ## 2. Set up the tree
 
@@ -32,11 +33,14 @@ bodies say a fresh tree needs.
 ## 3. Build
 
 Work under the `ponytail` skill at level `full` (`/ponytail full`) when it is
-installed. Stay inside the brief's file set; record any change outside it
-under Decided in the Dev record. Track your code lines against the brief's
-code estimate with `line_count.py` (`rules.md`, Escalations), and paste its
-output at your head into the Dev record. The count decides only whether to
-stop: at the overrun `rules.md` sets, stop and escalate.
+installed; where it and a principle disagree, the principle wins. Stay inside
+the brief's file set; record any change outside it under Decided in the Dev
+record. A choice the brief and the design leave open is settled by the
+principles and goes under Decided too, with the principle it follows. Track
+your code lines against the brief's code estimate with `line_count.py`
+(`rules.md`, Escalations), and paste its output at your head into the Dev
+record. The count decides only whether to stop: at the overrun `rules.md`
+sets, stop and escalate.
 
 ## 4. Pass the gates
 
