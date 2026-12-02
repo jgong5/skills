@@ -264,7 +264,9 @@ role docs handed to dispatched agents are `plan.md`, `develop.md`,
 `verdict.md` is the ruler's mode for answering escalations, prepared by
 `advise.md`'s read-only analysis of one held item. `auto.md` turns a
 requirement into an umbrella issue and hands it to `run`; `principles.md`
-is the default list designers and ruling agents weigh decisions against.
+is the default list every designing, developing, reviewing and ruling role
+weighs decisions against; it cites no case, so no one project's domain
+steers the others.
 It ships no prompt templates on purpose: a dispatched agent gets its role
 doc, the issue and the overlay, so nothing stored can drift from the brief.
 

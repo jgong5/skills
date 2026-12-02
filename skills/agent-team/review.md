@@ -6,7 +6,9 @@ directory.
 
 ## 1. Read
 
-Read `<design_entry>` first, then `rules.md`, the issue's brief, the PR body
+Read `<design_entry>` first, then `rules.md`, the principles
+(`<skill-dir>/principles.md` with the project's layer, as that file says),
+the issue's brief, the PR body
 and its whole thread. Run `python3 <skill-dir>/pr_state.py <pr> --repo
 <repo>`. Its `head` is the sha you review. If the thread's last APPROVE named
 an older sha, this is a **delta review** (step 3). If a `Ruling:`, `Ruling
@@ -51,8 +53,13 @@ the developer's tree, and run `<import_check>` there when it is set.
   (The task record) puts it: under the umbrella with every brief part
   `plan.md` step 3 lists, or `agent-team/backlog`. One misfiled, or under
   the umbrella missing a part, is a finding.
+- Each choice the PR makes that the brief, the design and the Rulings leave
+  open, against the principles: one that goes against them is a finding.
+  A choice those already settled is not reopened here; if you think it
+  wrong, escalate (`rules.md`, Escalations).
 - Run the `ponytail-review` skill over the diff when it is installed, to catch
-  over-engineering; post its findings like any others.
+  over-engineering; post its findings like any others, except one a
+  principle contradicts, which you drop.
 
 Approving is gate 4. A finding is blocking when the task cannot land without
 its fix; say which findings block. **A review blocks only on what the PR's
