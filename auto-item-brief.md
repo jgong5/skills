@@ -134,10 +134,10 @@ docs edited -> marketplace.json agent-team 0.21.0
    yours runs on its item");
    `skills/agent-team/plan.md`: Auto mode already plans one `#N` for a
    split, and its step 2 writes every draft to `<scratch>/plan-<U>.md`,
-   which two item planners would overwrite; principle: Reuse existing
-   code and dependencies first. Rejected: one planner per umbrella
-   covering all such items, keyed on #U: one item's failed plan review
-   holds #U, and with it #U's planner and its acceptor.
+   which two item planners would overwrite; principle: KISS and YAGNI.
+   Rejected: one planner per umbrella covering all such items, keyed on
+   #U: one item's failed plan review holds #U, and with it #U's planner
+   and its acceptor.
 2. **The item planner waits until its umbrella's `agent-team/design`
    issues are all closed and the umbrella needs no planner** (S3), reusing
    the umbrella planner bullet's design condition and the acceptor
@@ -150,7 +150,7 @@ docs edited -> marketplace.json agent-team 0.21.0
    planner read the open pool to extend the DAG, so the umbrella planner
    can cut #N's work into a new task while the item planner briefs #N;
    `skills/agent-team/SKILL.md`: One pass step 5, umbrella planner and
-   acceptor bullets; principle: Follow the project's existing conventions.
+   acceptor bullets; principle: High cohesion, low coupling.
    Rejected: "needs no planner" alone, which briefs #N against no design
    and can file one change twice.
 3. **For `#N` input the plan review checks that each task serves an
@@ -192,8 +192,8 @@ docs edited -> marketplace.json agent-team 0.21.0
    issue under the umbrella, else `agent-team/backlog`, and its re-checkers
    check both. Basis: code: `skills/agent-team/rules.md` binds every role;
    `design.md` step 3, `accept.md` step 4 and `verdict.md` step 4 item 3
-   already brief what they open; principle: The simplest solution that
-   meets acceptance. Rejected: a sentence per role doc, restating rules.md.
+   already brief what they open; principle: KISS and YAGNI.
+   Rejected: a sentence per role doc, restating rules.md.
 7. **`ruling.md` is unchanged; `review.md` step 2's auto-item bullet adds
    the brief** (S5, S6). Basis: code: `skills/agent-team/rules.md`: The
    task record names the ruling agent as a re-checker, and `ruling.md`
@@ -207,8 +207,8 @@ docs edited -> marketplace.json agent-team 0.21.0
 9. **Prose only: no script or test changes.** Basis: code:
    `skills/agent-team/SKILL.md`: One pass step 1 classifies in prose, and
    no script under `skills/agent-team/` classifies issues; `CLAUDE.md`
-   (agent-team) tests behaviour only; principle: No generality for
-   speculative needs. Rejected: a classifier script, a new moving part.
+   (agent-team) tests behaviour only; principle: KISS and YAGNI.
+   Rejected: a classifier script, a new moving part.
 10. **README is unchanged.** Basis: code: `README.md`: Auto mode describes
     no planner, and says auto mode asks the owner only what to build,
     which this change makes true. Rejected: a sentence restating
