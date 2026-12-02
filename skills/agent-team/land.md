@@ -38,15 +38,18 @@ Write the squash commit message to a scratch file: what the task does, from
 the PR body, in `<publish_language>`. Then, from the main worktree:
 
 ```
-python3 <skill-dir>/land.py <pr> --message-file <file> [--ref <ref>]
+python3 <skill-dir>/land.py <pr> --message-file <file> [--ref <ref>] [--lock <sha>]
 ```
 
 Pass `--ref` whenever the run has one (`SKILL.md`, Step 0), here and on
 every `batch.py` call, so the overlay is read as committed at that ref.
+Pass `--lock` inside a landing window (Landing lock).
 
-It refuses on an overlay problem (exit 2), a hold (exit 3), or a tree that
-would land other than the approved one (exit 4). Otherwise it squashes the
-approved sha through GitHub's merge-async endpoint, with the title ending
+It refuses on an overlay problem or a `landing_lock` branch that is no
+landing lock (exit 2), a hold (exit 3), another run's landing lock (exit 6,
+Landing lock), or a tree that would land other than the approved one
+(exit 4). Otherwise it squashes the approved sha through GitHub's
+merge-async endpoint, with the title ending
 ` (#<pr>)` (that endpoint does not add it), and polls until GitHub reports
 the merge (exit 0). It sends the merge only once GitHub reports the PR's
 mergeability, because a merge sent before that can fail, and gives up
@@ -85,18 +88,22 @@ tree must be gated, but once, not once per PR. From the main worktree, with
 the PRs in landing order (bottom-first through each stack):
 
 1. `python3 <skill-dir>/batch.py merge <pr>... --record <file>
-   [--ref <ref>]` merges each approved head onto the tip as local commits,
-   never pushed, and writes to the record each PR's approved sha, merge
-   base and tree. It prints the batch commit.
+   [--lock <sha>] [--ref <ref>]` merges each approved head onto the tip as
+   local commits, never pushed, and writes to the record each PR's
+   approved sha, merge base and tree. It prints the batch commit.
    It leaves out a PR labeled `agent-team/spike`,
    which is closed alone with `land.py` (Land one PR). It refuses on a hold,
    on a PR whose base is neither `<integration_branch>` nor an earlier PR's
-   branch, when only spikes were given (all exit 3), and on a conflict
-   (exit 4).
+   branch, when only spikes were given (all exit 3), on a conflict
+   (exit 4), and on another run's landing lock (exit 6). With
+   `landing_lock` set, it opens the window: it takes the lock, or keeps
+   the one `--lock` names, and writes it to the record as `lock`
+   (Landing lock).
 2. Run `<gate_task>` on the batch commit, in a detached scratch worktree
    (`git worktree add --detach <path> <commit>`). Red is a finding: land
    nothing from the batch, and gate each PR alone: `batch.py merge` of it
-   and the PRs below it in its stack, each with its own record. Run these
+   and the PRs below it in its stack, each with its own record and with
+   `--lock` set to the latest record's `lock`. Run these
    merges one after another: each fetches the tip into the same ref
    (`land.TIP`), so two at once can fail on git's ref lock. Each record's
    `tip` must be the batch record's; a moved tip leaves the batch record
@@ -109,16 +116,21 @@ the PRs in landing order (bottom-first through each stack):
    which hands it to its developer, and merge and gate the rest again as a
    batch. Only when every PR passes alone, bisect by gating smaller
    prefixes; the PR whose prefix first goes red goes back the same way.
+   When nothing is left to land, end the window: `batch.py unlock <the
+   latest record's lock>`.
 3. `python3 <skill-dir>/batch.py land --record <file> --message-dir <dir>
    [--ref <ref>]`,
    with one `<pr>.txt` per PR written as for Land one PR, lands each PR in
-   order through `land.py` with `--expect-tree <its recorded tree>`.
+   order through `land.py` with `--expect-tree <its recorded tree>`. It
+   holds the record's `lock`, passes it to each `land.py` as `--lock`, and
+   releases it at every exit, which ends the window.
 
 Before each PR, `batch.py land` stops (exit 4) if the tip's tree is not the
 batch's tree below that PR -- something outside the batch has landed, so the
-gate no longer covers it; merge again. It gives GitHub a moment to retarget
-and rebase a linked child of a PR it landed, and patches an unlinked
-child's base to `<integration_branch>` itself. Where GitHub's merge of the
+gate no longer covers it; merge again. It stops (exit 6) if the remote's
+lock is no longer the record's: another run took it over. It gives GitHub
+a moment to retarget and rebase a linked child of a PR it landed, and
+patches an unlinked child's base to `<integration_branch>` itself. Where GitHub's merge of the
 approved head would not give the recorded tree, it pushes a base update: a
 commit whose parents are the approved head and the tip and whose tree is
 the recorded one, with the round comment `rules.md` (Branches) requires,
@@ -139,6 +151,45 @@ store, which the batch merge's fetch ensures.
 A conflict while merging the batch sends that PR back to its developer
 (merge the tip into the branch, `rules.md` Branches), followed by a delta
 review of the resolution.
+
+## Landing lock
+
+With `landing_lock` set in the overlay, a landing holds that branch on
+`<remote>` as a lock, so no other run, on this machine or another, lands on
+`<integration_branch>` meanwhile. Unset, no lock is taken and this section
+does not apply.
+
+- **The window.** `land.py` alone holds the lock from just before its tree
+  check to its exit; a spike close takes none, since it lands nothing. A
+  batch's window opens at its first `batch.py merge` and runs through the
+  gate and any red-batch merges to `batch.py land`'s exit. A failure exit
+  of `batch.py merge` releases a lock it took and keeps one given
+  `--lock`.
+- **Reuse by sha.** Inside a window, every `batch.py merge` and `land.py`
+  call passes `--lock` with the latest record's `lock`, so the run's own
+  lock does not refuse it. A `batch.py merge` whose `--lock` sha is gone
+  takes a fresh lock and records that one, so pass the new sha from then
+  on: a call still passing the old one is refused by the new lock (exit
+  6), and `batch.py unlock` with the old sha cannot clear it.
+- **Refused.** Exit 6, from either script, prints the holder (user, host,
+  checkout path and the PRs it lands) and when it took the lock;
+  `SKILL.md` (One pass step 2) says what the pass does next.
+- **Ending a window early.** `batch.py unlock <sha>` deletes the lock only
+  while it is still `<sha>`, and exits 6 otherwise. A red batch with
+  nothing left to land ends its window this way, so the lock is not left
+  to go stale.
+- **Stale takeover.** A lock older than `landing_lock_hours` is taken over
+  by the next run that needs it, its holder presumed dead, and stderr names
+  the holder replaced. Nothing refreshes a lock during a long gate, so set
+  `landing_lock_hours` above the longest window; `batch.py land` checks
+  before each PR that the remote's lock is still its own.
+- **Manual clear.** `batch.py unlock` with no sha deletes the landing lock
+  whoever holds it and prints its holder: for an owner who knows the holder
+  is dead and will not wait out the limit.
+
+Takeover and both forms of `unlock` act only on a landing lock, a
+parentless commit whose subject opens `landing lock:`; anything else at that
+branch is exit 2, naming it.
 
 ## After landing
 
