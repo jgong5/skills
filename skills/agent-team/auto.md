@@ -149,10 +149,10 @@ The principles in force are `<skill-dir>/principles.md` with the
 project's layer on top, as that file says. Only the project's layer is
 yours: when the project has a principles document (in `<design_entry>`'s
 directory, indexed by `<design_entry>`), it is that layer as it stands;
-otherwise draft one in `<publish_language>`, in the shape of
-`<skill-dir>/principles.md`: each principle one or two sentences, its why,
-and a link to its source. Either way, list each default the layer
-overrides: a project principle that conflicts with one of the default list.
+otherwise draft one in `<publish_language>`: each principle one or two
+sentences, its why, and links to the two or three Rulings it rests on.
+Either way, list each default the layer overrides: a project principle that
+conflicts with one of the default list.
 
 - A new project has no Rulings: skip the search below, and add the
   requirement's non-goals and priorities to the sources it has.
