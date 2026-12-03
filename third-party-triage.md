@@ -204,9 +204,14 @@ pr_state.py guard + tests -> SKILL.md, triage.md, verify.md, README.md, CLAUDE.m
     author) and its basis; the problem in one paragraph, root cause at
     `path: symbol`; the evidence; the searches and their hits; the named
     items it depends on; for a PR, what is reusable; for spike first, the
-    measurement; the draft comment. Basis: requirement goal 3; code:
-    `advise.md` step 2. Rejected: `advise.md` step 3's report, which drafts
-    a Ruling for a held item rather than an outcome.
+    measurement; the draft comment. From `advise.md` step 3 it keeps the
+    tagging: each key number or causal claim is tagged measured (on what),
+    derived (from what) or the item's, unverified, and a claim of the item
+    found wrong is stated where the outcome rests on it. Basis: requirement
+    goal 3, which names `advise.md` steps 2-3; code: `advise.md` steps 2-3.
+    Rejected: `advise.md` step 3's whole report, whose overview, options
+    table and draft Ruling are shaped for a held item's ruler, not for an
+    outcome.
 11. **The triage session drafts the briefs itself**, `plan.md` steps 1-3
     on the accepted items, plus one new issue per accepted PR that
     delivers none, briefed from the verifier's problem paragraph; drafts
@@ -244,7 +249,7 @@ pr_state.py guard + tests -> SKILL.md, triage.md, verify.md, README.md, CLAUDE.m
     | Outcome | Issue | PR |
     | --- | --- | --- |
     | accept | body becomes the brief, the original report kept below it in `<details>`; `agent-team/backlog` removed; `Ready: briefed for agent-team.` | the delivered or new issue gets the brief with Decision 7's line; `Ready: taken over as #I.` on #P |
-    | merge into #X | `Closes as part of #X: <root cause>.`, then closed | the same comment; #P becomes a `Reference:` on #X, a proposal row |
+    | merge into #X | `Closes as part of #X: <root cause>.`, then closed | the same comment, then closed; a proposal row adds #P as a `Reference:` on #X, and declining it leaves #P closed all the same |
     | return to author | `Blocked: <what is missing>.`, `agent-team/backlog` | the same |
     | reject | `Closes: <reason>.`, then closed | the same |
     | spike first | a briefed spike issue labeled `agent-team/spike`; `Blocked: on #S, which measures <x>.`, `agent-team/backlog` | the same |
@@ -262,12 +267,15 @@ pr_state.py guard + tests -> SKILL.md, triage.md, verify.md, README.md, CLAUDE.m
     do. Fixtures gain what a native PR has: the fakes serve a claim on each
     delivered issue and the open-umbrella list; `make_pr` delivers issue 7
     by default; `test_batch.py`'s `GitHub` fake gives PR `n` the body
-    `Closes #n` and a claim on #n. No assertion changes. Basis: requirement
+    `Closes #n` and a claim on #n; and the PR dicts that `test_land.py`'s
+    real-state tests build -- in
+    `test_a_rebased_child_lands_on_its_old_approval_only_if_its_content_is_unchanged`,
+    `test_a_rebased_child_cut_before_its_parents_last_round_lands_given_the_parents_head`
+    and `test_a_base_update_lands_on_its_parents_approval_only_with_the_gated_tree`,
+    each with an empty body and no `headRefName` today -- gain a branch, a
+    delivered issue and its claim, with the fake serving that issue. No assertion changes. Basis: requirement
     A3. Rejected: exempting PRs that deliver no issue to keep fixtures
     unchanged (Decision 3).
-17. **Release 0.27.0**, documented in `SKILL.md`, `README.md` and
-    `CLAUDE.md`. Basis: requirement goal 6, A4, A5; `CLAUDE.md` keeps the
-    README in sync with each bundle's skills. Rejected: none credible.
 
 ## Simpler alternative
 
