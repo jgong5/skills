@@ -61,12 +61,18 @@ class GitHub:
             n = int(args[2])
             p, head = self.prs[n], self.head(n)
             return json.dumps({
-                "number": n, "state": p["state"], "body": "", "title": f"Task {n}",
+                "number": n, "state": p["state"], "body": f"Closes #{n}", "title": f"Task {n}",
                 "labels": [{"name": name} for name in p.get("labels", ())],
-                "headRefOid": head, "headRefName": p["branch"], "baseRefName": p["base"],
+                "headRefOid": head, "headRefName": p["branch"], "isCrossRepository": False,
+                "baseRefName": p["base"],
                 "reviews": [], "closingIssuesReferences": [], "comments": p["comments"],
                 "commits": [{"committedDate": "2026-01-03T00:00:00Z", "oid": head}]})
         if args[:2] == ["pr", "list"]:  # no PR closed unmerged
+            return "[]"
+        if args[:2] == ["issue", "view"]:  # PR n delivers issue n, which claims its branch
+            return json.dumps({"labels": [], "comments": [
+                {"body": f"Claimed: branch {self.prs[int(args[2])]['branch']}."}]})
+        if args[:2] == ["issue", "list"]:  # no open auto umbrella
             return "[]"
         if args[0] == "api" and "/stacks?pull_request=" in args[1]:
             n = int(args[1].rsplit("=", 1)[1])

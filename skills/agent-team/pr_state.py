@@ -31,6 +31,13 @@ every turn when one of its commits is among this PR's own (head minus base):
 a stacked child whose parent closed still carries the parent's unapproved
 commits, and once its base reaches the integration branch the tree check
 would land them. A Ruling in this thread after that close lifts the hold.
+A PR agent-team did not open holds every turn, with a hold opening
+`not agent-team's:`. It is agent-team's when it comes from this repository
+and an issue it delivers has a comment whose first line is
+`Claimed: branch <its head branch>.`, or else when an open
+`agent-team/auto` issue's body has an `Overlay: <ref> (#<this PR>)` line.
+`agent-team/backlog` on the PR itself holds every turn as well; on an issue
+the PR delivers it holds nothing.
 A caller may pass `equivalent(sha, head)` to let an APPROVE at another sha
 cover the head; land.py does under --expect-tree.
 """
@@ -46,6 +53,10 @@ import subprocess
 # review go on.
 LABEL = ("agent-team/need-human", "need human", "agent-team/ruling")
 HOLD = ("agent-team/hold-landing", "hold landing")
+# Like LABEL, but read on the PR only: a native PR may fix a backlog issue in passing.
+BACKLOG = "agent-team/backlog"
+FOREIGN = "not agent-team's:"
+OVERLAY = re.compile(r"(?m)^Overlay: \S+ \(#(\d+)\)")
 # GitHub links closing keywords only on PRs into the default branch, so the
 # body is read too, with every verb rules.md counts as delivering.
 DELIVERS = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|address(?:es|ed)?|"
@@ -57,7 +68,7 @@ RULING = re.compile(RULED.pattern + r"|Ruling on #\d+ affects this:")
 BRIEF = re.compile(r"(?m)(?:^\s*|[.!?]\s+)Brief updated:")
 # A code span or fenced block: a backtick run up to the next run of the same length.
 CODE = re.compile(r"(?s)(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
-FIELDS = "number,state,body,headRefOid,headRefName,baseRefName,labels,comments,reviews,commits,closingIssuesReferences"
+FIELDS = "number,state,body,headRefOid,headRefName,isCrossRepository,baseRefName,labels,comments,reviews,commits,closingIssuesReferences"
 
 
 def gh(args, check=True):
@@ -100,12 +111,28 @@ def state(number, repo=None, equivalent=None):
     holds = []
     if pr["state"] != "OPEN":
         holds.append(f"PR is {pr['state']}")
-    holds += [f"{name} on the PR" for name in LABEL + HOLD if name in {l["name"] for l in pr["labels"]}]
+    holds += [f"{name} on the PR" for name in LABEL + HOLD + (BACKLOG,)
+              if name in {l["name"] for l in pr["labels"]}]
     issues = {i["number"] for i in pr["closingIssuesReferences"]}
     issues |= {int(n) for n in DELIVERS.findall(pr.get("body") or "")}
+    branch, claimed = pr["headRefName"], False
     for n in sorted(issues):
-        labels = {l["name"] for l in json.loads(gh(["issue", "view", str(n), "--json", "labels", *r]))["labels"]}
+        issue = json.loads(gh(["issue", "view", str(n), "--json", "labels,comments", *r]))
+        labels = {l["name"] for l in issue["labels"]}
         holds += [f"{name} on issue #{n}, which this PR delivers" for name in LABEL + HOLD if name in labels]
+        claimed |= any(first_line(c["body"]) == f"Claimed: branch {branch}." for c in issue["comments"])
+    # A fork's branch name carries no owner, so only a branch in this repository can be the claimed one.
+    if pr["isCrossRepository"] or not claimed:
+        umbrellas = json.loads(gh(["issue", "list", "--label", "agent-team/auto", "--state", "open",
+                                   "--json", "number,body", "--limit", "1000", *r]))
+        if pr["number"] not in {int(n) for u in umbrellas for n in OVERLAY.findall(u["body"] or "")}:
+            if not issues:
+                why = "delivers no issue, and no auto umbrella's Overlay line names it"
+            elif pr["isCrossRepository"]:
+                why = f"branch {branch} is in another repository"
+            else:
+                why = f"no claim on {', '.join(f'#{n}' for n in sorted(issues))} names branch {branch}"
+            holds.append(f"{FOREIGN} {why}")
     first = min((c["committedDate"] for c in pr["commits"]), default=None)
     closed = json.loads(gh(["pr", "list", "--state", "closed", "--search", f"is:unmerged closed:>{first}",
                             "--json", "number,closedAt,headRefName", "--limit", "1000", *r])) if first else []
@@ -144,7 +171,7 @@ def state(number, repo=None, equivalent=None):
         holds.append("a brief update follows the last verdict")
     if not covers and not named:
         holds.append(f"head {head[:12]} has no round comment")
-    if pr["state"] != "OPEN" or orphaned or any(h.startswith(LABEL) for h in holds):
+    if pr["state"] != "OPEN" or orphaned or any(h.startswith(LABEL + (BACKLOG, FOREIGN)) for h in holds):
         turn = "held"
     elif briefed and briefed[-1] > max(named, default=-1):
         turn = "developer"
