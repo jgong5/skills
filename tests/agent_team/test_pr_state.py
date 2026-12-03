@@ -11,10 +11,10 @@ def comment(at, body, who="dev"):
     return {"createdAt": at, "author": {"login": who}, "body": body}
 
 
-def make_pr(comments=(), reviews=(), labels=(), closes=(), state="OPEN", head=HEAD, body=""):
+def make_pr(comments=(), reviews=(), labels=(), closes=(7,), state="OPEN", head=HEAD, body=""):
     return {
         "number": 7, "state": state, "body": body, "headRefOid": head, "headRefName": "task-7",
-        "baseRefName": "dev",
+        "isCrossRepository": False, "baseRefName": "dev",
         "labels": [{"name": n} for n in labels],
         "comments": list(comments), "reviews": list(reviews),
         "commits": [{"committedDate": "2026-01-01T00:00:00Z", "oid": head}],
@@ -27,16 +27,23 @@ ROUND = comment("2026-01-05T00:00:00Z", "Round 2 pushed c0ffee1.")
 
 @pytest.fixture
 def fake_gh(monkeypatch):
-    """Serve `gh pr view` from .pr, `gh issue view N` from .issues[N], `gh pr list` from
-    .closed and `gh api PATH` from .api[PATH]."""
+    """Serve `gh pr view` from .pr, `gh issue view N` from .issues[N] (labels) and .claims[N]
+    (comment bodies, by default a claim naming task-7), the open auto umbrellas from .umbrellas,
+    `gh pr list` from .closed and `gh api PATH` from .api[PATH]."""
     class Fake:
-        pr, issues, closed, api = make_pr(), {}, [], {}
+        pr, issues, closed, api, claims, umbrellas = make_pr(), {}, [], {}, {}, []
 
         def __call__(self, args, check=True):
             if args[:2] == ["pr", "view"]:
                 return json.dumps(self.pr)
             if args[:2] == ["issue", "view"]:
-                return json.dumps({"labels": [{"name": n} for n in self.issues.get(int(args[2]), ())]})
+                n = int(args[2])
+                return json.dumps({"labels": [{"name": l} for l in self.issues.get(n, ())],
+                                   "comments": [comment("2026-01-01T00:00:00Z", b, "orc")
+                                                for b in self.claims.get(n, ["Claimed: branch task-7."])]})
+            if args[:2] == ["issue", "list"]:
+                assert {"agent-team/auto", "open"} <= set(args)
+                return json.dumps(self.umbrellas)
             if args[:2] == ["pr", "list"]:
                 return json.dumps(self.closed)
             if args[0] == "api":
@@ -365,4 +372,52 @@ def test_closed_commits_the_base_has_or_a_closed_pr_on_the_same_branch_hold_noth
     fake_gh.api = {"repos/me/proj/pulls/6/commits": HEAD + "\n",
                    "repos/me/proj/compare/{0}...{0}".format(HEAD): "identical\n"}
     s = pr_state.state(7, "me/proj")
+    assert s["turn"] == "land" and s["holds"] == []
+
+
+APPROVED = [comment("2026-01-02T00:00:00Z", "APPROVE @ c0ffee1.", "rev")]
+
+
+@pytest.mark.parametrize("claims", [
+    {7: ["Claimed: branch task-9."]}, {7: []}, {7: ["Released.\nClaimed: branch task-7."]}])
+def test_a_pr_no_claim_on_its_issues_names_is_held_and_one_a_claim_names_is_not(fake_gh, claims):
+    fake_gh.pr, fake_gh.claims = make_pr(APPROVED), claims
+    s = pr_state.state(7)
+    assert s["turn"] == "held" and s["holds"] == ["not agent-team's: no claim on #7 names branch task-7"]
+    fake_gh.pr, fake_gh.claims = make_pr(APPROVED, closes=[4, 7]), {4: [], **claims}
+    s = pr_state.state(7)
+    assert s["turn"] == "held" and s["holds"] == ["not agent-team's: no claim on #4, #7 names branch task-7"]
+    # A claim on any one delivered issue keeps today's turn.
+    fake_gh.claims = {4: ["Claimed: branch task-7."], **claims}
+    s = pr_state.state(7)
+    assert s["turn"] == "land" and s["holds"] == []
+
+
+def test_a_pr_from_another_repository_is_held_though_a_claim_names_its_branch(fake_gh):
+    fake_gh.pr = dict(make_pr(APPROVED), isCrossRepository=True)
+    s = pr_state.state(7)
+    assert s["turn"] == "held" and s["holds"] == ["not agent-team's: branch task-7 is in another repository"]
+
+
+def test_a_pr_delivering_no_issue_is_held_unless_an_open_auto_umbrella_names_it(fake_gh):
+    fake_gh.pr = make_pr(APPROVED, closes=())
+    s = pr_state.state(7)
+    assert s["turn"] == "held"
+    assert s["holds"] == ["not agent-team's: delivers no issue, and no auto umbrella's Overlay line names it"]
+    # The overlay PR auto mode opens: named by its umbrella's Overlay line.
+    fake_gh.umbrellas = [{"number": 3, "body": "Integration branch: main\nOverlay: origin/task-9 (#70)\n"},
+                         {"number": 5, "body": "Integration branch: main\nOverlay: origin/task-9 (#7)\n"}]
+    s = pr_state.state(7)
+    assert s["turn"] == "land" and s["holds"] == []
+    fake_gh.umbrellas = fake_gh.umbrellas[:1]
+    assert pr_state.state(7)["turn"] == "held"
+
+
+def test_backlog_on_the_pr_holds_every_turn_and_on_a_delivered_issue_alone_holds_nothing(fake_gh):
+    for thread in (APPROVED, [ROUND]):
+        fake_gh.pr, fake_gh.issues = make_pr(thread, labels=["agent-team/backlog"]), {}
+        s = pr_state.state(7)
+        assert s["turn"] == "held" and "agent-team/backlog on the PR" in s["holds"]
+    fake_gh.pr, fake_gh.issues = make_pr(APPROVED), {7: ["agent-team/backlog"]}
+    s = pr_state.state(7)
     assert s["turn"] == "land" and s["holds"] == []

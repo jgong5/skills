@@ -77,12 +77,17 @@ def fake_gh(monkeypatch):
         holds, base, polls, calls = [], "dev", ["pending", "merged"], []
         pulls = [{"mergeable": True}]  # successive reads of the PR; the last one repeats
         head = None
+        claims = ["Claimed: branch task-7."]  # the comments on every issue a PR delivers
 
         def __call__(self, args, check=True):
             self.calls.append(args)
             if args[:2] == ["pr", "view"]:
                 return json.dumps({"title": "Add the thing"})
             if args[:2] == ["pr", "list"]:  # no PR closed unmerged
+                return "[]"
+            if args[:2] == ["issue", "view"]:
+                return json.dumps({"labels": [], "comments": [{"body": b} for b in self.claims]})
+            if args[:2] == ["issue", "list"]:  # no open auto umbrella
                 return "[]"
             if args == ["api", "repos/me/proj/pulls/7"]:
                 return json.dumps(self.pulls.pop(0) if len(self.pulls) > 1 else self.pulls[0])
@@ -236,7 +241,8 @@ def test_a_rebased_child_lands_on_its_old_approval_only_if_its_content_is_unchan
     approved = branch_with(repo, ("g", "c"), start=parent)
     batch_tree = approved + "^{tree}"  # the tip was the batch's base: merging is a fast-forward
     tip = repo.land_on_tip(("f", "b"))  # the parent, landed squashed
-    pr = {"number": 7, "state": "OPEN", "body": "", "baseRefName": "dev", "labels": [],
+    pr = {"number": 7, "state": "OPEN", "body": "Closes #7", "baseRefName": "dev", "labels": [],
+          "headRefName": "task-7", "isCrossRepository": False,
           "reviews": [], "closingIssuesReferences": [], "title": "Add the thing",
           "comments": [{"createdAt": "2026-01-02T00:00:00Z", "author": {"login": "rev"},
                         "body": f"APPROVE @ {approved[:7]}."}]}
@@ -301,7 +307,8 @@ def test_a_rebased_child_cut_before_its_parents_last_round_lands_given_the_paren
     parent = branch_with(repo, ("g", "2"), start=round1)
     approved = branch_with(repo, ("h", "1"), start=round1)
     tip = repo.land_on_tip(("g", "2"))  # the parent's last round, landed squashed
-    pr = {"number": 7, "state": "OPEN", "body": "", "baseRefName": "dev", "labels": [],
+    pr = {"number": 7, "state": "OPEN", "body": "Closes #7", "baseRefName": "dev", "labels": [],
+          "headRefName": "task-7", "isCrossRepository": False,
           "reviews": [], "closingIssuesReferences": [], "title": "Add the thing",
           "comments": [{"createdAt": "2026-01-02T00:00:00Z", "author": {"login": "rev"},
                         "body": f"APPROVE @ {approved[:7]}."}]}
@@ -320,7 +327,8 @@ def test_a_base_update_lands_on_its_parents_approval_only_with_the_gated_tree(
     approved = branch_with(repo, ("g", "1"), ("h", "1"))
     tip = repo.land_on_tip(("g", "2"))  # GitHub's merge of `approved` conflicts
     gated = branch_with(repo, ("h", "1"), start=tip)  # the batch resolved it: g=2, h=1
-    pr = {"number": 7, "state": "OPEN", "body": "", "baseRefName": "dev", "labels": [],
+    pr = {"number": 7, "state": "OPEN", "body": "Closes #7", "baseRefName": "dev", "labels": [],
+          "headRefName": "task-7", "isCrossRepository": False,
           "reviews": [], "closingIssuesReferences": [], "title": "Add the thing",
           "comments": [{"createdAt": "2026-01-02T00:00:00Z", "author": {"login": "rev"},
                         "body": f"APPROVE @ {approved[:7]}."}]}
@@ -343,6 +351,26 @@ def test_a_base_update_lands_on_its_parents_approval_only_with_the_gated_tree(
     push(gated + "^{tree}", approved, tip)
     assert run(monkeypatch, "--expect-tree", gated + "^{tree}") == 0
     assert f"sha={pr['headRefOid']}" in fake_gh.puts()[0]
+
+
+def test_an_approved_pr_no_claim_names_is_held_and_sends_no_merge(repo, fake_gh, monkeypatch, capsys):
+    head = branch_with(repo, ("g", "new"))
+    pr = {"number": 7, "state": "OPEN", "body": "Closes #7", "baseRefName": "dev", "labels": [],
+          "headRefName": "task-7", "isCrossRepository": False, "reviews": [],
+          "closingIssuesReferences": [], "title": "Add the thing", "headRefOid": head,
+          "commits": [{"committedDate": "2026-01-03T00:00:00Z", "oid": head}],
+          "comments": [{"createdAt": "2026-01-04T00:00:00Z", "author": {"login": "rev"},
+                        "body": f"APPROVE @ {head[:7]}."}]}
+    monkeypatch.setattr(pr_state, "state", REAL_STATE)
+    monkeypatch.setattr(pr_state, "gh", lambda args, check=True: json.dumps(pr) if args[:2] == [
+        "pr", "view"] else fake_gh(args, check))
+    fake_gh.claims = ["Claimed: branch task-9."]
+    assert run(monkeypatch) == 3
+    assert "not agent-team's: no claim on #7 names branch task-7" in capsys.readouterr().out
+    assert fake_gh.puts() == []
+    fake_gh.claims = ["Claimed: branch task-7."]
+    assert run(monkeypatch) == 0
+    assert len(fake_gh.puts()) == 1
 
 
 def test_a_fetch_after_the_tip_fetch_does_not_change_the_tip(repo, fake_gh, monkeypatch):
