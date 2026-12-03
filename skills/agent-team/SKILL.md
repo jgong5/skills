@@ -1,6 +1,6 @@
 ---
 name: agent-team
-description: Runs a team of developer and reviewer agents over a GitHub issue pool -- plan briefs, develop, review to APPROVE, land squashed -- under standing rules and a per-project overlay, or in auto mode takes a requirement to an accepted feature. User-invoked: /agent-team auto|plan|run|status|verdict|advise, auto taking a requirement (a prompt, #issue or document path), run and status taking an optional scope, verdict the ruling of a held item's ruler, advise a read-only analysis of one held item and the ruling to make.
+description: Runs a team of developer and reviewer agents over a GitHub issue pool -- plan briefs, develop, review to APPROVE, land squashed -- under standing rules and a per-project overlay, or in auto mode takes a requirement to an accepted feature. User-invoked: /agent-team auto|plan|run|status|verdict|advise|triage, auto taking a requirement (a prompt, #issue or document path), run and status taking an optional scope, verdict the ruling of a held item's ruler, advise a read-only analysis of one held item and the ruling to make, triage taking issues and PRs that did not come through agent-team (numbers or a description) into the flow.
 disable-model-invocation: true
 ---
 
@@ -47,8 +47,8 @@ APPROVE mean something.
    stderr: pass each warning to the owner in your first report. Exit 1
    prints every problem: in `plan` and `run`, read `overlay.md` and draft
    the overlay with the owner, and go no further until it loads clean;
-   `status` continues on whatever resolved; `verdict` and `advise` stop
-   (`verdict.md`, `advise.md`).
+   `status` continues on whatever resolved; `verdict`, `advise` and
+   `triage` stop (`verdict.md`, `advise.md`, `triage.md`).
 2. Read `rules.md`, the overlay body, and then the body of
    `.claude/agent-team.local.md` when that file exists (`overlay.md`). All
    bind you as much as any agent you dispatch; where the two bodies
@@ -102,7 +102,9 @@ Resolve it again every pass, so an issue that gains a named label joins.
 - **PRs follow issues.** A run acts only on PRs that deliver an in-scope
   issue (`rules.md`, Check delivery), plus PRs the argument names, which
   are not assignee-checked. This holds with no argument too: a PR that
-  delivers no pool issue is not acted on.
+  delivers no pool issue is not acted on. Naming a PR does not take it in:
+  a hold `pr_state.py` reports, `not agent-team's:` included, still
+  applies, and only `triage` takes such a PR in.
 - **A dependency outside the scope is another session's work**: never
   claimed or advanced, but a task may stack on its PR (`land.md`,
   Stacking).
@@ -139,6 +141,10 @@ Read `verdict.md` and follow it.
 
 Read `advise.md` and follow it.
 
+## triage
+
+Read `triage.md` and follow it.
+
 ## run
 
 `run` keeps no state of its own. Each **pass** rereads GitHub and advances
@@ -160,10 +166,17 @@ only until its final report.
    - **held** -- `agent-team/need-human` or `agent-team/ruling` on it;
    - **backlog** -- `agent-team/backlog` on it: never claimed, until the
      owner removes the label;
-   - **in progress** -- an open PR that delivers it, or a `Claimed`
-     comment and every open dependency stackable (below), held ones
-     included: a dependency added after the claim, such as a designer's
-     spike, blocks it;
+   - **in progress** -- its own PR is open: an open PR that delivers it
+     and whose head branch a `Claimed: branch <name>.` comment on it
+     names. Or it has a `Claimed` comment and every open dependency is
+     stackable (below), held ones included: a dependency added after the
+     claim, such as a designer's spike, blocks it;
+   - **untriaged** -- an open PR that delivers it is held by `pr_state.py`
+     as `not agent-team's:`, and the issue's body names that PR on no
+     `Reference:` line (`triage.md`, Draft). Never claimed and not in
+     flight: nothing advances a foreign PR, so it would hold a slot
+     forever. Every report, `status`'s included, names that PR as waiting
+     on `/agent-team triage #P`;
    - **needs a brief** -- the brief lacks a file set, exit criteria, a
      named result or an effort estimate, or estimates above `<split_loc>`
      lines without being decomposed (`plan.md`). Never write the brief here:
@@ -176,8 +189,8 @@ only until its final report.
      developer stacks on the topmost dependency PR (`land.md`, Stacking).
 
    An issue's open dependencies are **stackable** when it and each of
-   them is a plain task, `agent-team/land-as-merge` included, each has an
-   open delivering PR, and those PRs form one chain: walking PR bases down
+   them is a plain task, `agent-team/land-as-merge` included, each has its
+   own PR open, and those PRs form one chain: walking PR bases down
    from the topmost reaches every other, at any depth. So a spike or design
    issue (`agent-team/spike`, `agent-team/design`) waits for every
    dependency to close, and its dependents wait for it to close.
@@ -197,7 +210,7 @@ only until its final report.
 4. **Develop.** Dispatch the PR's developer for each PR whose turn is
    `developer` and that has no agent of yours running on it. Dispatch a
    developer, told the issue is already claimed, for each in-progress
-   issue with a `Claimed` comment, no open delivering PR and no agent of
+   issue with a `Claimed` comment, no own PR open and no agent of
    yours running on it: a claim whose session ended is otherwise never
    advanced and holds a slot forever. Then, while fewer than `<max_tasks>`
    tasks are in flight, claim the next claimable issue (`develop.md`, Read
