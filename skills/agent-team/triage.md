@@ -16,10 +16,10 @@ so an owner who says no at Confirm leaves no trace.
 
 ## 0. Load
 
-Step 0 (`SKILL.md`), except that labels wait for Publish. An overlay
-problem stops `triage`, as it stops `advise`: `<repo>` decides which items
-are read and where the table publishes, and a table drafted against the
-wrong repository publishes to the wrong items. Note the current `gh` user
+Step 0 (`SKILL.md`). An overlay problem stops `triage`, as it stops
+`advise`: `<repo>` decides which items are read and where the table
+publishes, and a table drafted against the wrong repository publishes to
+the wrong items. Note the current `gh` user
 (`gh api user`): Resolve needs it.
 
 **Done when** the overlay loads clean and `rules.md` and both bodies are
@@ -122,9 +122,13 @@ the answer leaves open, publishes nothing.
 
 ## 5. Publish
 
-Create `agent-team/backlog` first when it is missing. Then publish the
-confirmed rows in dependency order, creating issues parents first so every
-`Depends on #N` and `#I` exists when cited. Lint each brief as `--kind
+First create each label a confirmed row applies and the repository
+lacks, `agent-team/backlog` or `agent-team/spike`: `gh` refuses a missing
+label, and Publish would stop partway. Then publish the confirmed rows in
+dependency order, creating issues parents first so every `Depends on #N`
+and `#I` exists when cited. Apply `<task_label>`, when set, to each issue
+Publish creates or briefs, as `plan.md` step 4 does, so a run with no
+argument finds it in its pool. Lint each brief as `--kind
 brief` and each comment as `--kind comment`; every comment's first line
 opens with a word `lint_gh_prose.py`'s `STATE` accepts, so no new state
 word reaches a reader that does not know it.
