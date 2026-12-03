@@ -402,7 +402,7 @@ design, plan, rule on how to build and check acceptance.
 
 | Skill | Invocation | What it does |
 | --- | --- | --- |
-| `agent-team` | `/agent-team auto <prompt\|#N\|path>`, `/agent-team plan`, `/agent-team run [scope]`, `/agent-team status [scope]`, `/agent-team verdict [text]`, `/agent-team advise <url\|#N> [concern]` | `auto` takes a requirement to an accepted feature (Auto mode, below). `plan` turns a design document, a goal, or existing issues into briefed issues linked by `Depends on #N`, and publishes them after you approve. `run` drives the pool: claim, develop, review, land; by default a task whose dependencies are still in review starts on their open PRs, stacked, rather than waiting for them to land, also on a PR another session owns; while an issue in its scope is open, it checks again every 15 minutes instead of ending. `status` reports PR turns, holds, and each held item's ruler. `verdict` posts your ruling on the held items you rule, refuses the others naming their ruler, or hands one to another ruler; it makes the issue changes it calls for, and removes `agent-team/need-human`; running sessions see it at their next check. `advise` is read-only: for one item, it answers your concern and leads with an overview you can rule from alone, then gives the evidence: it checks the request's claims against the code and the thread, searches past rulings, draws the stuck mechanism as a sequence diagram when it is one, sets the options -- in numbers, tagged measured or inferred -- against the project's principles, and drafts a `Ruling:` for `verdict` with the follow-up issues it calls for. A scope names issues, labels or PRs, so sessions can split the pool, and concurrent sessions' scopes must not overlap; with none, the whole pool is in scope. |
+| `agent-team` | `/agent-team auto <prompt\|#N\|path>`, `/agent-team plan`, `/agent-team run [scope]`, `/agent-team status [scope]`, `/agent-team verdict [text]`, `/agent-team advise <url\|#N> [concern]`, `/agent-team triage <numbers\|description>` | `auto` takes a requirement to an accepted feature (Auto mode, below). `plan` turns a design document, a goal, or existing issues into briefed issues linked by `Depends on #N`, and publishes them after you approve. `run` drives the pool: claim, develop, review, land; by default a task whose dependencies are still in review starts on their open PRs, stacked, rather than waiting for them to land, also on a PR another session owns; while an issue in its scope is open, it checks again every 15 minutes instead of ending. `status` reports PR turns, holds, and each held item's ruler. `verdict` posts your ruling on the held items you rule, refuses the others naming their ruler, or hands one to another ruler; it makes the issue changes it calls for, and removes `agent-team/need-human`; running sessions see it at their next check. `advise` is read-only: for one item, it answers your concern and leads with an overview you can rule from alone, then gives the evidence: it checks the request's claims against the code and the thread, searches past rulings, draws the stuck mechanism as a sequence diagram when it is one, sets the options -- in numbers, tagged measured or inferred -- against the project's principles, and drafts a `Ruling:` for `verdict` with the follow-up issues it calls for. `triage` takes issues and PRs that did not come through agent-team into the flow (Triage, below). A scope names issues, labels or PRs, so sessions can split the pool, and concurrent sessions' scopes must not overlap; with none, the whole pool is in scope. |
 | `gh-prose` | automatic when writing GitHub text, or ask for it | Style rules and a lint for issues, PR bodies, comments and review records: state and ask first, each fact once, evidence folded. |
 
 Why this shape: every rule in it came from a run that went wrong. The task
@@ -447,6 +447,20 @@ Until then you may veto any AI ruling on the umbrella with `Ruling:
 overturn #N: ...`; the run files the follow-ups. Removing `agent-team/auto`
 from the umbrella returns its issues to the manual flow. A run with no
 scope leaves auto umbrellas' issues to their own run.
+
+### Triage
+
+A run never reviews, develops or lands a PR agent-team did not open (no
+claim or auto umbrella names it): it holds the PR, leaves the issue it
+delivers unclaimed, and reports the PR as waiting on `/agent-team triage
+#P`.
+`/agent-team triage <numbers|description>` takes such issues and PRs in:
+a fresh read-only verifier checks each against the code and searches for
+duplicates, and you confirm one table of outcomes -- accept, merge, return
+to author, reject, spike first, or leave with its author -- before anything
+reaches GitHub. An accepted PR is re-developed from a brief that names it,
+with `Co-authored-by:` credit, then closed. What stays open gets
+`agent-team/backlog`, which now holds a PR as well as an issue.
 
 ### The project overlay
 
@@ -628,8 +642,8 @@ skills/
                          # bank_model.py, probe_roofline.py
   agent-team/            # SKILL.md + rules.md, overlay.md, plan.md,
                          # develop.md, review.md, land.md, verdict.md,
-                         # advise.md, auto.md, design.md,
-                         # design-review.md, spike.md, ruling.md,
+                         # advise.md, triage.md, verify.md, auto.md,
+                         # design.md, design-review.md, spike.md, ruling.md,
                          # accept.md, principles.md, overlay.py,
                          # pr_state.py, land.py, batch.py, ruler.py,
                          # line_count.py

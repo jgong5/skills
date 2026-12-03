@@ -255,14 +255,17 @@ that is a property of that one skill, not a rule for the repo.
 agents (ATOM Compass's `AI_DEV_RULES.md`); every project-specific value moved
 into a per-project overlay, `<repo>/.claude/agent-team.md`, parsed by
 `overlay.py`. `SKILL.md` is the orchestrator's spine (`auto`, `plan`,
-`run`, `status`, `verdict`, `advise`); `rules.md` binds every role; the
-role docs handed to dispatched agents are `plan.md`, `develop.md`,
-`review.md` and `land.md`, plus, for auto items, `design.md` and
+`run`, `status`, `verdict`, `advise`, `triage`); `rules.md` binds every
+role; the role docs handed to dispatched agents are `plan.md`, `develop.md`,
+`review.md`, `land.md` and `verify.md` (a `triage` item), plus, for auto
+items, `design.md` and
 `design-review.md` (an `agent-team/design` issue), `spike.md` (an
 `agent-team/spike` issue, reviewed by `review.md`), `ruling.md` (an
 `agent-team/ruling` hold) and `accept.md` (a finished umbrella).
 `verdict.md` is the ruler's mode for answering escalations, prepared by
-`advise.md`'s read-only analysis of one held item. `auto.md` turns a
+`advise.md`'s read-only analysis of one held item. `triage.md` takes in
+issues and PRs that did not come through agent-team, one `verify.md` agent
+per item. `auto.md` turns a
 requirement into an umbrella issue and hands it to `run`; `principles.md`
 is the default list every designing, developing, reviewing and ruling role
 weighs decisions against; it cites no case, so no one project's domain
@@ -286,6 +289,10 @@ PR's turn from its thread. Contracts that span files:
   rejects a first line that bolds `Ruling` (`**Ruling**:`), which
   `pr_state.py` ignores.
 - `land.py`'s exit codes are what `land.md` branches on.
+- A PR agent-team did not open is held with a hold that opens
+  `not agent-team's:`. `pr_state.py`'s `FOREIGN` writes it, and
+  `SKILL.md`'s `untriaged` class and `triage.md` read it by that prefix;
+  reword it in all three or the readers match nothing.
 - The labels were renamed under an `agent-team/` prefix. `pr_state.py`'s
   `LABEL`/`HOLD` and `land.py`'s `AS_MERGE` still read the old names
   (`need human`, `hold landing`, `land as merge`) for one version, while
