@@ -176,7 +176,8 @@ only until its final report.
      `Reference:` line (`triage.md`, Draft). Never claimed and not in
      flight: nothing advances a foreign PR, so it would hold a slot
      forever. Every report, `status`'s included, names that PR as waiting
-     on `/agent-team triage #P`;
+     on `/agent-team triage #P`, or as left out by triage when its holds
+     also include `agent-team/backlog on the PR`;
    - **needs a brief** -- the brief lacks a file set, exit criteria, a
      named result or an effort estimate, or estimates above `<split_loc>`
      lines without being decomposed (`plan.md`). Never write the brief here:

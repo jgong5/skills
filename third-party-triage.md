@@ -166,7 +166,9 @@ pr_state.py guard + tests -> SKILL.md, triage.md, verify.md, README.md, CLAUDE.m
    issue with an open delivering PR that `pr_state.py` holds as not
    agent-team's, whose body names that PR on no `Reference:` line. It is
    never claimed and not in flight, and every report names the PR with
-   `/agent-team triage #P`. `in progress` and step 4's re-dispatch count
+   `/agent-team triage #P`, or as left out by triage when its holds also
+   include `agent-team/backlog on the PR` (#315: triage leaves the issue
+   as it was). `in progress` and step 4's re-dispatch count
    only the issue's own PR. Basis: requirement goal 1 ("not claimed while
    it waits"); code: `SKILL.md` run step 1 counts any open delivering PR
    as in progress, and step 4 counts in-progress issues in flight, so a
