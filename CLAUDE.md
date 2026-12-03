@@ -344,3 +344,6 @@ file" by name, so reword either here and `auto.md` with it.
 - `landing-lock.md`: an optional lock on the remote that keeps runs
   sharing an integration branch from landing inside each other's landing
   window ([#290](https://github.com/jgong5/skills/issues/290)).
+- `third-party-triage.md`: `pr_state.py` holds PRs agent-team did not
+  open, and `/agent-team triage` takes third-party issues and PRs in
+  ([#305](https://github.com/jgong5/skills/issues/305)).
