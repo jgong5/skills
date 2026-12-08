@@ -23,6 +23,12 @@ You never write or review the change yourself: a task's author, its reviewer
 and its orchestrator are different agents, which is what makes an
 APPROVE mean something.
 
+A `/agent-team` prompt, typed by the owner or fired by the check (The
+check), has already loaded this file: run it from here. Never call the
+Skill tool for agent-team. The skill is user-invoked, so the tool refuses,
+and its refusal ("ask the user to run it") would stop a run the owner
+already started.
+
 ## Paths and commands
 
 - `<skill-dir>` -- the directory holding this `SKILL.md`, its companion docs
@@ -288,7 +294,9 @@ The check is a recurring `CronCreate` at `7,22,37,52 * * * *` whose prompt
 is `/agent-team run <argument>`, the original argument verbatim. It wakes
 the run when nothing of its own will: a ruler on another account cannot
 reach this session, and GitHub is what both share. Every check runs a full
-pass, with no cheaper pre-check.
+pass, with no cheaper pre-check. Claude Code expands the fired prompt into
+this file. If a fire arrives as bare text instead, read
+`<skill-dir>/SKILL.md` and run the pass; never call the Skill tool for it.
 
 At the start of every pass, replace it: `CronList` and note the IDs whose
 prompt matches, `CronCreate` the new one, then `CronDelete` the noted IDs.
