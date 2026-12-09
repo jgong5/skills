@@ -85,7 +85,8 @@ class GitHub:
             return "{}"
         if args[:2] == ["pr", "comment"]:
             self.prs[int(args[2])]["comments"].append(
-                {"createdAt": "2026-01-04T00:00:00Z", "author": {"login": "orc"}, "body": args[-1]})
+                {"createdAt": "2026-01-04T00:00:00Z", "author": {"login": "orc"},
+                 "authorAssociation": "OWNER", "body": args[-1]})
             return ""
         if args[:3] == ["api", "-X", "PUT"]:
             return json.dumps({"status": self.merge(int(args[3].split("/")[-2]), args)})
@@ -147,7 +148,7 @@ def open_pr(gh, n, base, head, approved=None):
     git(gh.work, "push", "-q", "-f", "origin", f"{head}:refs/heads/task-{n}")
     gh.prs[n] = {"number": n, "branch": f"task-{n}", "base": base, "state": "OPEN", "comments": [
         {"createdAt": "2026-01-02T00:00:00Z", "author": {"login": "rev"},
-         "body": f"APPROVE @ {(approved or head)[:9]}."}]}
+         "authorAssociation": "OWNER", "body": f"APPROVE @ {(approved or head)[:9]}."}]}
 
 
 def stack_853(gh):
@@ -422,3 +423,108 @@ def test_unlock_clears_another_runs_lock_and_leaves_a_branch_that_is_no_landing_
     git(gh.work, "push", "-q", "origin", f"{stranger}:refs/heads/lock")
     assert run("unlock") == 2 and run("unlock", stranger) == 2
     assert lock_at(gh) == stranger
+
+
+GATED = OVERLAY.replace("gate_task: true\n",
+                        "gate_task: true\ngate_targeted: pytest\ngate_base_update: true\n")
+
+
+def say(gh, n, body, at="2026-01-01T00:00:00Z"):
+    """A trusted comment on PR n; the default time puts it before open_pr's APPROVE."""
+    gh.prs[n]["comments"].append(
+        {"createdAt": at, "author": {"login": "dev"}, "authorAssociation": "OWNER", "body": body})
+
+
+def gated_pr(gh, pr_file=("x", "1"), tip_file=("w", "1"), full=True):
+    """PR #1 approved at its head h1 with targeted command `pytest x`, a full pass at h1
+    when `full`; then the tip moves to `tip_file`. Returns h1 and the new tip."""
+    w = gh.work
+    (w / ".claude" / "agent-team.md").write_text(GATED)
+    t0 = commit(w, ("f", "a"))
+    git(w, "push", "-q", "origin", "dev")
+    h1 = commit(w, pr_file)
+    open_pr(gh, 1, "dev", h1)
+    say(gh, 1, f"Round 1 pushed {h1[:9]}.\nTargeted command: `pytest x`")
+    if full:
+        say(gh, 1, f"Full gate passed @ {h1[:9]}.")
+    git(w, "checkout", "-q", "-B", "tip", t0)
+    tip = commit(w, tip_file)
+    git(w, "push", "-q", "origin", "tip:dev")
+    git(w, "checkout", "-q", "-B", "t1", h1)
+    return h1, tip
+
+
+def push(gh, n, head):
+    git(gh.work, "push", "-q", "-f", "origin", f"{head}:refs/heads/task-{n}")
+
+
+def gate_of(capsys, *argv):
+    assert run("gate", 1, *argv) == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def test_base_update_clean_once_and_twice_narrows_to_the_recorded_command(gh, capsys):
+    h1, tip = gated_pr(gh)
+    push(gh, 1, commit(gh.work, merge=tip))
+    assert gate_of(capsys) == {"gate": "pytest x", "full_pass": h1[:9], "why": None}
+
+    git(gh.work, "checkout", "-q", "tip")
+    tip2 = commit(gh.work, ("w", "2"))
+    git(gh.work, "push", "-q", "origin", "tip:dev")
+    git(gh.work, "checkout", "-q", "t1")
+    h3 = commit(gh.work, merge=tip2)  # not pushed: gated through --head
+    assert gate_of(capsys, "--head", h3) == {"gate": "pytest x", "full_pass": h1[:9], "why": None}
+
+
+def test_base_update_with_no_full_pass_runs_gate_task(gh, capsys):
+    _, tip = gated_pr(gh, full=False)
+    push(gh, 1, commit(gh.work, merge=tip))
+    assert gate_of(capsys) == {"gate": "true", "full_pass": None, "why": "no full pass"}
+
+
+def test_base_update_with_a_commit_beyond_the_merge_runs_gate_task(gh, capsys):
+    h1, tip = gated_pr(gh)
+    commit(gh.work, merge=tip)
+    push(gh, 1, commit(gh.work, ("x", "2")))
+    out = gate_of(capsys)
+    assert out["gate"] == "true" and out["full_pass"] is None
+    assert out["why"].endswith(f"differs from full pass {h1[:9]}")
+
+
+def test_base_update_that_resolved_a_conflict_runs_gate_task(gh, capsys):
+    h1, tip = gated_pr(gh, pr_file=("f", "b"), tip_file=("f", "c"))
+    w = gh.work
+    subprocess.run(["git", "merge", "-q", tip], cwd=w, capture_output=True)
+    head = commit(w, ("f", "d"))
+    assert git(w, "rev-parse", "HEAD^2") == tip
+    push(gh, 1, head)
+    say(gh, 1, f"APPROVE @ {head[:9]}.", at="2026-01-05T00:00:00Z")  # only the full pass refuses
+    assert gate_of(capsys) == {"gate": "true", "full_pass": None,
+                               "why": f"full pass {h1[:9]} conflicts with the tip"}
+
+
+@pytest.mark.parametrize("verdict", ["REQUEST CHANGES", "APPROVE"])
+def test_base_update_whose_last_verdict_does_not_cover_the_change_runs_gate_task(
+        gh, capsys, verdict):
+    h1, tip = gated_pr(gh)
+    h0 = git(gh.work, "rev-parse", "HEAD~1")  # the tip before the PR: another change
+    gh.prs[1]["comments"][0]["body"] = f"{verdict} @ {(h1 if verdict != 'APPROVE' else h0)[:9]}."
+    push(gh, 1, commit(gh.work, merge=tip))
+    out = gate_of(capsys)
+    assert out["gate"] == "true" and out["full_pass"] is None
+    assert out["why"] == ("no targeted command an APPROVE covers" if verdict != "APPROVE"
+                          else f"the APPROVE @ {h0[:9]} covers another change")
+
+
+def test_base_update_with_gate_base_update_unset_runs_gate_task(gh, capsys):
+    _, tip = gated_pr(gh)
+    (gh.work / ".claude" / "agent-team.md").write_text(
+        GATED.replace("gate_base_update: true\n", ""))
+    push(gh, 1, commit(gh.work, merge=tip))
+    assert gate_of(capsys) == {"gate": "true", "full_pass": None, "why": "gate_base_update is off"}
+
+
+def test_base_update_whose_head_conflicts_with_the_tip_exits_4(gh, capsys):
+    gated_pr(gh, pr_file=("f", "b"), tip_file=("f", "c"))
+    assert run("gate", 1) == 4
+    assert "conflicts with the tip" in capsys.readouterr().out
