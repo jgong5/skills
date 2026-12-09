@@ -21,8 +21,8 @@ never reaches `<integration_branch>` (`rules.md`, The task record). Run it
 at that head, repeating the measurement until you see its spread. A spike
 is exempt from the line-overrun escalation (`rules.md`, Escalations): the
 script never lands, so its reviewer judges its size instead (`review.md`).
-The task gate, `<gate_targeted>` (`<gate_task>` when unset), and the
-new-test gate do not apply, so `## Testing`'s gate line says only that.
+The task gate (`develop.md`, Pass the gates) and the new-test gate do not
+apply, so `## Testing`'s gate line says only that.
 
 ## 3. Open the PR
 
