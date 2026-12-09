@@ -516,6 +516,14 @@ def test_base_update_whose_last_verdict_does_not_cover_the_change_runs_gate_task
                           else f"the APPROVE @ {h0[:9]} covers another change")
 
 
+def test_base_update_whose_approve_names_no_sha_runs_gate_task(gh, capsys):
+    _, tip = gated_pr(gh)
+    gh.prs[1]["comments"][0]["body"] = "APPROVE."
+    push(gh, 1, commit(gh.work, merge=tip))
+    assert gate_of(capsys) == {"gate": "true", "full_pass": None,
+                               "why": "no targeted command an APPROVE covers"}
+
+
 def test_base_update_with_gate_base_update_unset_runs_gate_task(gh, capsys):
     _, tip = gated_pr(gh)
     (gh.work / ".claude" / "agent-team.md").write_text(
