@@ -185,7 +185,7 @@ def gate(keys, s, tip, head, tree):
         why = "gate_base_update is off"
     elif not full:
         why = "no full pass"
-    elif not s["targeted"]:
+    elif not (s["targeted"] and s["verdict"]["sha"]):
         why = "no targeted command an APPROVE covers"
     elif off := land.tree_check(tip, full, expect=tree):
         why = (f"full pass {full} conflicts with the tip" if off.startswith("conflicts")
