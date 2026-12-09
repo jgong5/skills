@@ -40,6 +40,15 @@ and an issue it delivers has a comment whose first line is
 the PR delivers it holds nothing.
 A caller may pass `equivalent(sha, head)` to let an APPROVE at another sha
 cover the head; land.py does under --expect-tree.
+Two readings come only from trusted entries, a comment or review whose
+author's association is OWNER, MEMBER or COLLABORATOR, since anyone can
+comment on a public repository. `full_pass` is the sha of the latest line,
+at any line start, opening `Full gate passed @ <sha>`, else null; a
+`Narrowed gate` line is never a full pass. `targeted`, when the last verdict
+is APPROVE, is the command of the latest line opening
+``Targeted command: `<command>` `` in an entry before that verdict -- the
+text between the line's first and last backtick -- else null. Whether the
+APPROVE's sha still covers the change is batch.py's check, not this one.
 """
 
 import argparse
@@ -67,6 +76,9 @@ RULED = re.compile(r"Ruling(?: \(auto\))?:")  # a Ruling, the owner's or an AI's
 RULING = re.compile(RULED.pattern + r"|Ruling on #\d+ affects this:")
 BRIEF = re.compile(r"(?m)(?:^\s*|[.!?]\s+)Brief updated:")
 # A code span or fenced block: a backtick run up to the next run of the same length.
+FULL_PASS = re.compile(r"(?m)^Full gate passed @ ([0-9a-f]{7,40})\b")
+TARGETED = re.compile(r"(?m)^Targeted command: `(.*)`")
+TRUSTED = ("OWNER", "MEMBER", "COLLABORATOR")
 CODE = re.compile(r"(?s)(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
 FIELDS = "number,state,body,headRefOid,headRefName,isCrossRepository,baseRefName,labels,comments,reviews,commits,closingIssuesReferences"
 
@@ -85,12 +97,13 @@ def first_line(body):
 
 
 def thread(pr):
-    """Every entry in time order: (time, kind, author, first line, whole body)."""
-    entries = [(c["createdAt"], "comment", c["author"]["login"], first_line(c["body"]), c["body"] or "")
-               for c in pr["comments"]]
-    entries += [(r["submittedAt"], "review", r["author"]["login"], first_line(r["body"]), r["body"])
+    """Every entry in time order: (time, kind, author, first line, whole body, trusted)."""
+    entries = [(c["createdAt"], "comment", c["author"]["login"], first_line(c["body"]), c["body"] or "",
+                c.get("authorAssociation") in TRUSTED) for c in pr["comments"]]
+    entries += [(r["submittedAt"], "review", r["author"]["login"], first_line(r["body"]), r["body"],
+                 r.get("authorAssociation") in TRUSTED)
                 for r in pr["reviews"] if r.get("submittedAt") and (r.get("body") or "").strip()]
-    entries += [(c["committedDate"], "commit", "", c["oid"], "") for c in pr["commits"]]
+    entries += [(c["committedDate"], "commit", "", c["oid"], "", False) for c in pr["commits"]]
     return sorted(entries)
 
 
@@ -144,7 +157,7 @@ def state(number, repo=None, equivalent=None):
     holds += orphaned
     verdict = None
     if verdicts:
-        at, _, author, line, _ = verdicts[-1]
+        at, _, author, line, _, _ = verdicts[-1]
         sha = SHA.search(line)
         verdict = {"verdict": VERDICT.match(line).group(1), "sha": sha and sha.group(0),
                    "author": author, "at": at, "line": line}
@@ -161,10 +174,10 @@ def state(number, repo=None, equivalent=None):
         holds.append(f"the last verdict is REQUEST CHANGES @ {verdict['sha']}")
     last_verdict = entries.index(verdicts[-1]) if verdicts else -1
     since = entries[last_verdict + 1:]
-    named = [i for i, (_, kind, _, line, _) in enumerate(since)
+    named = [i for i, (_, kind, _, line, _, _) in enumerate(since)
              if kind == "comment" and any(head.startswith(s) for s in SHA.findall(line))]
     briefed = [i for i, e in enumerate(since) if BRIEF.search(CODE.sub("code", e[4]))]
-    ruled_since = any(kind != "commit" and RULING.match(line) for _, kind, _, line, _ in since)
+    ruled_since = any(kind != "commit" and RULING.match(line) for _, kind, _, line, _, _ in since)
     if ruled_since:
         holds.append("a ruling follows the last verdict")
     if briefed:
@@ -181,6 +194,9 @@ def state(number, repo=None, equivalent=None):
         turn = "reviewer" if ruled_since or briefed or named else "developer"
     else:
         turn = "reviewer" if named else "developer"
+    passes = [m for e in entries if e[5] for m in FULL_PASS.findall(e[4])]
+    commands = [m for e in entries[:last_verdict] if e[5] for m in TARGETED.findall(e[4])]
+    approved = verdict and verdict["verdict"] == "APPROVE"
     last = entries[-1] if entries else None
     return {
         "pr": pr["number"], "state": pr["state"], "head": head, "branch": pr.get("headRefName"),
@@ -188,6 +204,8 @@ def state(number, repo=None, equivalent=None):
         "last_entry": last and dict(zip(("at", "kind", "author", "line"), last)),
         "verdict": verdict, "verdicts": sum(e in verdicts for e in entries[ruled + 1:]),
         "holds": holds, "turn": turn,
+        "full_pass": passes[-1] if passes else None,
+        "targeted": commands[-1] if approved and commands else None,
     }
 
 
