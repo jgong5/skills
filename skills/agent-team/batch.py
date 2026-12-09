@@ -5,6 +5,7 @@ Usage: batch.py merge PR... --record FILE [--lock SHA] [--ref REV]
        batch.py land --record FILE --message-dir DIR [--ref REV]
        batch.py unlock [SHA] [--ref REV]
        batch.py gate PR [--head SHA] [--ref REV]
+       batch.py failed --record FILE [--ref REV]
 
 Run from inside the repository. `merge` merges each approved head onto the
 integration tip in the order given, as local commits it never pushes, writes
@@ -26,6 +27,15 @@ still it (exit 6 if not), and releases it at every exit. `unlock SHA` deletes
 the lock only while it is SHA (exit 6 if not); bare `unlock` deletes the
 landing lock whoever holds it and prints its holder. Exit 6, from any of
 them, means another run holds the lock.
+
+With `gate_base_update: true`, `merge` also writes FILE's `gate`, the command
+the batch commit runs: each PR's targeted command, as `gate` below picks it
+against the batch below that PR, the distinct ones joined by ` && ` in order,
+or <gate_task> when any PR falls back, naming each such PR and why on stderr;
+and each PR's `full_pass`. `land`, given such a FILE, first posts on each open
+PR that the batch gate passed at its approved sha, and `failed` posts that the
+narrowed batch gate failed (exit 2 on a FILE whose `gate` is absent or
+<gate_task>). Each skips a PR whose thread already has the line.
 
 `gate` prints, as JSON, the gate a base update of PR runs at its head, or at
 --head SHA, a local commit: {"gate", "full_pass", "why"}. With
@@ -86,7 +96,8 @@ def merge(keys, prs, record, lock=None):
     if rc:
         stop(4, f"fetch failed: {out}")
     tip = commit = git("rev-parse", land.TIP)[1]
-    bases, rows = {branch}, []
+    bases, rows, gates = {branch}, [], []
+    on = keys.get("gate_base_update") == "true"
     for s in states:
         if s["base"] not in bases:
             stop(3, f"hold: #{s['pr']} is based on {s['base']}, which nothing before it lands")
@@ -96,11 +107,19 @@ def merge(keys, prs, record, lock=None):
         if rc:
             stop(4, f"#{s['pr']} conflicts with the batch below it:\n{out}")
         tree = out.splitlines()[0]
+        if on:
+            gates.append(gate(keys, s, commit, s["head"], tree))
+            if gates[-1]["why"]:
+                print(f"#{s['pr']} runs {keys['gate_task']}: {gates[-1]['why']}", file=sys.stderr)
         commit = git("commit-tree", tree, "-p", commit, "-p", s["head"], "-m", f"batch #{s['pr']}")[1]
         rows.append({"pr": s["pr"], "sha": s["head"], "branch": s["branch"], "base": base,
-                     "tree": tree, "stack": stack_of(repo, s["pr"])})
-    Path(record).write_text(json.dumps(
-        {"tip": tip, "commit": commit, "prs": rows, **({"lock": lock} if lock else {})}, indent=1))
+                     "tree": tree, "stack": stack_of(repo, s["pr"]),
+                     **({"full_pass": gates[-1]["full_pass"]} if on else {})})
+    rec = {"tip": tip, "commit": commit, "prs": rows, **({"lock": lock} if lock else {})}
+    if on:
+        rec["gate"] = (keys["gate_task"] if any(g["why"] for g in gates)
+                       else " && ".join(dict.fromkeys(g["gate"] for g in gates)))
+    Path(record).write_text(json.dumps(rec, indent=1))
     print(commit)
 
 
@@ -131,6 +150,18 @@ def base_update(keys, row, pr, tip):
                  + (", ".join(f"`{f}`" for f in resolved) or "none") + "."])
 
 
+def post_gate(keys, rec, passed=True):
+    """Post the batch gate's run on each open PR of `rec`, skipping one whose thread has it."""
+    for row in rec["prs"]:
+        at = f"@ {row['sha'][:9]} in batch {rec['commit'][:9]}"
+        line = (f"Full gate passed {at}." if rec["gate"] == keys["gate_task"] else
+                f"Narrowed gate {'passed' if passed else 'failed'} {at}: "
+                f"full pass @ {row['full_pass']}, ran `{rec['gate']}`.")
+        pr = view(keys["repo"], row["pr"])
+        if pr["state"] == "OPEN" and not any(line in c["body"] for c in pr["comments"]):
+            pr_state.gh(["pr", "comment", str(row["pr"]), "-R", keys["repo"], "--body", line])
+
+
 def land_all(keys, record, message_dir, ref=None):
     repo, branch = keys["repo"], keys["integration_branch"]
     rec = json.loads(Path(record).read_text())
@@ -140,6 +171,8 @@ def land_all(keys, record, message_dir, ref=None):
         missing = [str(message(r["pr"])) for r in rec["prs"] if not message(r["pr"]).is_file()]
         if missing:
             stop(2, "no message file: " + ", ".join(missing))
+        if "gate" in rec:
+            post_gate(keys, rec)
         below, landed = git("rev-parse", rec["tip"] + "^{tree}")[1], set()
         for row in rec["prs"]:
             pr = settle(repo, branch, row, landed)
@@ -226,7 +259,9 @@ def main(argv=None):
     g = sub.add_parser("gate")
     g.add_argument("pr", type=int)
     g.add_argument("--head", help="a local commit to gate instead of the PR's head")
-    for p in (m, l, u, g):
+    f = sub.add_parser("failed")
+    f.add_argument("--record", required=True)
+    for p in (m, l, u, g, f):
         p.add_argument("--ref", help="read the overlay as committed at REV (overlay.py --ref)")
     a = ap.parse_args(argv)
     keys, _, problems = overlay.load(ref=a.ref)
@@ -251,6 +286,11 @@ def main(argv=None):
         if rc:
             stop(4, f"{head[:12]} conflicts with the tip {tip[:12]}:\n{out}")
         print(json.dumps(gate(keys, s, tip, head, out.splitlines()[0]), indent=1))
+    elif a.cmd == "failed":
+        rec = json.loads(Path(a.record).read_text())
+        if rec.get("gate", keys["gate_task"]) == keys["gate_task"]:
+            stop(2, f"{a.record} records no narrowed gate")
+        post_gate(keys, rec, passed=False)
     elif a.cmd == "land":
         land_all(keys, a.record, a.message_dir, a.ref)
     else:
