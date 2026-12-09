@@ -281,3 +281,40 @@ def test_landing_lock_is_absent_unless_set_and_its_hours_default_to_2_and_must_b
     keys, _, problems = overlay.load()
     assert problems == ["landing_lock_hours must be a positive integer, got '0'"]
     assert keys["landing_lock"] == "lock"
+
+
+def test_gate_base_update_loads_true_beside_gate_targeted_and_false_alone(tmp_path, monkeypatch):
+    main = repo_with(tmp_path, monkeypatch, GOOD.replace(
+        "max_tasks: 3", "gate_targeted: pytest -q -k x\ngate_base_update: true"))
+    keys, _, problems = overlay.load()
+    assert problems == [] and keys["gate_base_update"] == "true"
+    (main / ".claude" / "agent-team.md").write_text(GOOD.replace("max_tasks: 3", "gate_base_update: false"))
+    keys, _, problems = overlay.load()
+    assert problems == [] and keys["gate_base_update"] == "false"
+    (main / ".claude" / "agent-team.md").write_text(GOOD)
+    keys, _, problems = overlay.load()
+    assert problems == [] and "gate_base_update" not in keys
+
+
+def test_gate_base_update_true_without_gate_targeted_is_a_problem(tmp_path, monkeypatch):
+    repo_with(tmp_path, monkeypatch, GOOD.replace("max_tasks: 3", "gate_base_update: true"))
+    rc, out = overlay_script()
+    assert rc == 1 and "gate_base_update" in out and "gate_targeted" in out
+
+
+def test_gate_base_update_takes_only_true_or_false(tmp_path, monkeypatch):
+    repo_with(tmp_path, monkeypatch, GOOD.replace(
+        "max_tasks: 3", "gate_targeted: pytest -q -k x\ngate_base_update: yes"))
+    problems = overlay.load()[2]
+    assert problems == ["gate_base_update must be true or false, got 'yes'"]
+
+
+def test_gate_base_update_is_checked_after_the_local_file_overrides(tmp_path, monkeypatch):
+    main = repo_with(tmp_path, monkeypatch, GOOD.replace("max_tasks: 3", "gate_targeted: pytest -q -k x"))
+    write_local(main, "---\ngate_base_update: true\n---\n")
+    keys, _, problems = overlay.load()
+    assert problems == [] and keys["gate_base_update"] == "true"
+    (main / ".claude" / "agent-team.md").write_text(GOOD.replace("max_tasks: 3", "gate_base_update: yes"))
+    write_local(main, "---\ngate_base_update: false\n---\n")
+    keys, _, problems = overlay.load()
+    assert problems == [] and keys["gate_base_update"] == "false"
