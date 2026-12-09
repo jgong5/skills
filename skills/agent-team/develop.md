@@ -80,7 +80,8 @@ round so it describes the current state. After every push, comment
 `Round <k> pushed <sha>.` with what changed since the last round, one line
 per answered finding: fixed in which commit, or why not, with evidence.
 The round comment of each round that sets or changes the targeted command
-carries it on a line of its own, opening ``Targeted command: `<command>` ``;
+carries it on a line of its own, ``Targeted command: `<command>` `` with
+nothing after the closing backtick, which is where the command is read to;
 the latest such line is the command in force.
 A `Brief updated:` or a verdict that needs no new commit -- a finding
 answered by rewriting the PR body -- still gets `Round <k> pushed <sha>.`
