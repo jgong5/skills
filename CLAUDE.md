@@ -288,12 +288,13 @@ PR's turn from its thread. Contracts that span files:
   `verdicts`. `lint_gh_prose.py`'s `STATE` accepts each, and its `lint`
   rejects a first line that bolds `Ruling` (`**Ruling**:`), which
   `pr_state.py` ignores.
-- The gate lines -- ``Targeted command: `<command>` ``, `Full gate passed
-  @ <sha>`, and `Narrowed gate passed @` or `failed @` -- are prescribed
-  by `develop.md` and `review.md`, read at a line's start from trusted
-  commenters by `pr_state.py`'s `TARGETED` and `FULL_PASS`, posted by
-  `batch.py`'s `post_gate` as a comment's first line, which
-  `lint_gh_prose.py`'s `STATE` accepts. Reword a line in all of them.
+- ``Targeted command: `<command>` `` (`develop.md`) and `Full gate passed
+  @ <sha>` are read at a line's start from trusted commenters by
+  `pr_state.py`'s `TARGETED` and `FULL_PASS`. `Full gate passed @` and
+  `Narrowed gate passed @` or `failed @` go below the first line of a
+  round comment (`develop.md`) or a verdict (`review.md`), and `batch.py`'s
+  `post_gate` posts them as a comment's first line, which
+  `lint_gh_prose.py`'s `STATE` accepts. Reword a line in all its homes.
 - `land.py`'s exit codes are what `land.md` branches on.
 - A PR agent-team did not open is held with a hold that opens
   `not agent-team's:`. `pr_state.py`'s `FOREIGN` writes it, and

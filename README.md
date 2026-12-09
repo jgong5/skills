@@ -484,12 +484,12 @@ gate, which still runs on every batch before landing. With
 `gate_base_update: true` beside it, a PR that already passed the full gate
 and is gated again only because its base moved runs its targeted command
 instead, and so does a batch of such PRs; `batch.py` checks each from the
-PR's thread, falls back to the full gate, and every narrowed run is
-recorded on the PR. When a batch goes red, each PR is gated alone, `gate_jobs` at a
-time (default: `max_tasks`). Runs that share an integration branch, on one
-machine or several, can set `landing_lock` to a branch name: each landing
-then holds that branch on the remote as a lock, and a run refused it lands
-nothing that pass. The full key table is in
+PR's thread and falls back to the full gate when it cannot narrow, and
+every narrowed run is recorded on the PR. When a batch goes red, each PR is
+gated alone, `gate_jobs` at a time (default: `max_tasks`). Runs that share
+an integration branch, on one machine or several, can set `landing_lock`
+to a branch name: each landing then holds that branch on the remote as a
+lock, and a run refused it lands nothing that pass. The full key table is in
 [`skills/agent-team/overlay.md`](skills/agent-team/overlay.md).
 
 ### Safety model

@@ -90,11 +90,11 @@ The round comment of each round that sets or changes the targeted command
 carries it on a line of its own, ``Targeted command: `<command>` `` with
 nothing after the closing backtick, which is where the command is read to;
 the latest such line is the command in force.
-It also carries, each on a line of its own, every gate run since the last
-round that a later gate reads: `Full gate passed @ <sha>.` for each green
-`<gate_task>` run, and ``Narrowed gate passed @ <sha>: full pass @ <S>, ran
-`<command>`.``, or `failed`, for each narrowed run -- at the sha it ran,
-which for a red run you then fixed is not the head.
+Every round comment also carries, each on a line of its own, every gate run
+since the last round that a later gate reads: `Full gate passed @ <sha>.`
+for each green `<gate_task>` run, and ``Narrowed gate passed @ <sha>:
+full pass @ <S>, ran `<command>`.``, or `failed`, for each narrowed run --
+at the sha it ran, which for a red run you then fixed is not the head.
 A `Brief updated:` or a verdict that needs no new commit -- a finding
 answered by rewriting the PR body -- still gets `Round <k> pushed <sha>.`
 naming the unchanged head, with what changed or why nothing did: until a
