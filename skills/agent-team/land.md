@@ -98,11 +98,19 @@ the PRs in landing order (bottom-first through each stack):
    (exit 4), and on another run's landing lock (exit 6). With
    `landing_lock` set, it opens the window: it takes the lock, or keeps
    the one `--lock` names, and writes it to the record as `lock`
-   (Landing lock).
-2. Run `<gate_task>` on the batch commit, in a detached scratch worktree
-   (`git worktree add --detach <path> <commit>`). Red is a finding: land
-   nothing from the batch, and gate each PR alone: `batch.py merge` of it
-   and the PRs below it in its stack, each with its own record and with
+   (Landing lock). With `gate_base_update` set to `true`, it also writes
+   the record's `gate`: the PRs' distinct targeted commands joined by
+   `&&` when every PR narrows, as `batch.py gate` judges it against the
+   batch below that PR, else `<gate_task>`, naming on stderr each PR that
+   falls back and why.
+2. Run the record's `gate`, or `<gate_task>` when it has none, on the
+   batch commit, in a detached scratch worktree
+   (`git worktree add --detach <path> <commit>`). Red is a finding: when
+   that `gate` is not `<gate_task>`, first run `python3 <skill-dir>/batch.py
+   failed --record <file> [--ref <ref>]`, which posts the narrowed run's
+   failure on each PR. Then land nothing from the batch, and gate each PR
+   alone with `<gate_task>`, whatever its record's `gate`: `batch.py
+   merge` of it and the PRs below it in its stack, each with its own record and with
    `--lock` set to the latest record's `lock`. Run these
    merges one after another: each fetches the tip into the same ref
    (`land.TIP`), so two at once can fail on git's ref lock. Each record's
@@ -115,7 +123,8 @@ the PRs in landing order (bottom-first through each stack):
    `REQUEST CHANGES @ <head>: 1 blocking.` on it with the failing test ids,
    which hands it to its developer, and merge and gate the rest again as a
    batch. Only when every PR passes alone, bisect by gating smaller
-   prefixes; the PR whose prefix first goes red goes back the same way.
+   prefixes with `<gate_task>`; the PR whose prefix first goes red goes
+   back the same way.
    When nothing is left to land, end the window: `batch.py unlock <the
    latest record's lock>`.
 3. `python3 <skill-dir>/batch.py land --record <file> --message-dir <dir>
@@ -124,7 +133,9 @@ the PRs in landing order (bottom-first through each stack):
    order through `land.py` with `--expect-tree <its recorded tree>`. It
    holds the record's `lock`, or a fresh one when that is gone (a rerun
    after a stop), passes it to each `land.py` as `--lock`, and releases it
-   at every exit, which ends the window.
+   at every exit, which ends the window. Given a record with `gate`, it
+   first posts on each open PR that the batch gate passed, full or
+   narrowed, so the run is on record even for PRs a stop leaves open.
 
 Before each PR, `batch.py land` stops (exit 4) if the tip's tree is not the
 batch's tree below that PR -- something outside the batch has landed, so the

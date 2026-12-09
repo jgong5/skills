@@ -32,6 +32,13 @@ the developer's tree, and run `<import_check>` there when it is set.
   line, or a test the change plainly reaches left out, is a blocking
   finding: your APPROVE is what makes the command the one later gates may
   run in place of `<gate_task>`.
+- **A base update**, with `<gate_base_update>` set to `true`: a delta
+  whose only new commits merge the base in runs, in place of the task
+  gate, the `gate` that `python3 <skill-dir>/batch.py gate <pr>` prints
+  for the head. The verdict carries that run on a line of its own below
+  its first, passed or failed: `Full gate passed @ <head>.` for a green
+  `<gate_task>`, else ``Narrowed gate passed @ <head>: full pass @ <S>,
+  ran `<command>`.``, or `failed`. A red run is blocking.
 - **A spike** (`spike.md`) lands nothing, so the task gate and the new-test
   gate do not apply. Gate 3 is a reproduction, in every review, a delta
   review included: run the command the PR body's `## Testing` states,

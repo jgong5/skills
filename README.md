@@ -477,10 +477,15 @@ your `.gitignore`. `overlay.py --ref <rev>` reads the overlay as committed
 at a branch or sha instead of from the checkout, so one checkout can run
 two integration branches, or a run can use an overlay still in an unlanded
 PR. The `conversation_language` key sets the language agents
-use when they talk to you. The optional `gate_targeted` key names a faster
-gate that selects the tests a change reaches; developers and reviewers run
-it instead of the full gate, which still runs on every batch before
-landing. When a batch goes red, each PR is gated alone, `gate_jobs` at a
+use when they talk to you. The optional `gate_targeted` key is the starting
+point of each PR's targeted command, a faster gate that selects the tests
+the change reaches; developers and reviewers run it instead of the full
+gate, which still runs on every batch before landing. With
+`gate_base_update: true` beside it, a PR that already passed the full gate
+and is gated again only because its base moved runs its targeted command
+instead, and so does a batch of such PRs; `batch.py` checks each from the
+PR's thread, falls back to the full gate, and every narrowed run is
+recorded on the PR. When a batch goes red, each PR is gated alone, `gate_jobs` at a
 time (default: `max_tasks`). Runs that share an integration branch, on one
 machine or several, can set `landing_lock` to a branch name: each landing
 then holds that branch on the remote as a lock, and a run refused it lands
