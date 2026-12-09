@@ -44,10 +44,19 @@ sets, stop and escalate.
 
 ## 4. Pass the gates
 
-1. **The task gate, `<gate_targeted>` (`<gate_task>` when unset), passes at
-   your head, with the project's existing tests unmodified.** Needing to edit
-   an existing test means the change altered existing behaviour; justify that
-   on its own terms in the Dev record, never by quietly adjusting the test.
+1. **The task gate passes at your head, with the project's existing tests
+   unmodified.** Needing to edit an existing test means the change altered
+   existing behaviour; justify that on its own terms in the Dev record, never
+   by quietly adjusting the test.
+
+   The task gate is the PR's **targeted command** when `<gate_targeted>` is
+   set, else `<gate_task>`. Build the targeted command from
+   `<gate_targeted>`: run it as it is, or add the tests the change reaches --
+   the test cases the PR adds or modifies, and the existing tests that
+   exercise the code it changes -- without changing how it runs tests
+   (environment, exclusions, exit codes), and without dropping a test it
+   already selects. It must run from any worktree's root, the reviewer's and
+   the batch's included, so it names no file outside the tree.
 2. **New tests for what the task added**, in `<new_tests_dir>` when set, in
    the project's style. **They must exercise something the PR did not itself
    add**: a new module plus tests for that module, imported by nothing else,
@@ -70,6 +79,10 @@ result and the task gate's line. Rewrite the body in place each
 round so it describes the current state. After every push, comment
 `Round <k> pushed <sha>.` with what changed since the last round, one line
 per answered finding: fixed in which commit, or why not, with evidence.
+The round comment of each round that sets or changes the targeted command
+carries it on a line of its own, ``Targeted command: `<command>` `` with
+nothing after the closing backtick, which is where the command is read to;
+the latest such line is the command in force.
 A `Brief updated:` or a verdict that needs no new commit -- a finding
 answered by rewriting the PR body -- still gets `Round <k> pushed <sha>.`
 naming the unchanged head, with what changed or why nothing did: until a
