@@ -25,8 +25,8 @@ the developer's tree, and run `<import_check>` there when it is set.
   run the task gate yourself; confirm no existing test was edited without a
   justification in the Dev record; confirm the new tests reach code the PR
   did not add; confirm the brief's named result, the one it stated, is shown.
-- **The targeted command**, when `<gate_targeted>` is set, at every review,
-  a delta review included: the latest `Targeted command:` line in the
+- **The targeted command**, when `<gate_targeted>` is set, except on a
+  spike, at every review, a delta review included: the latest `Targeted command:` line in the
   thread leaves out nothing the PR's change plainly reaches, and passes at
   the head -- that run is the task gate. No such line, or a test the change
   plainly reaches left out, is a blocking finding: your APPROVE is what
