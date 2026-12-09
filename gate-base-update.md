@@ -41,6 +41,8 @@ tip moves; the PR needs code landed since: developer merges the tip -> H2
                              -> {"gate": "C", "full_pass": "H2", "why": null}
                                 runs C at H3
                                 comment: Round k+2 pushed H3. / Narrowed gate passed @ H3: full pass @ H2, ran `C`.
+                             or, C red at H3 (not pushed) -> a fix commit on top -> H4, its task gate C
+                                comment: Round k+2 pushed H4. / Narrowed gate failed @ H3: full pass @ H2, ran `C`.
 delta reviewer: the delta is the merge alone; runs what batch.py gate prints, and
                 its verdict carries the run's line, passed or failed:
                 REQUEST CHANGES @ H3: 1 blocking. / Narrowed gate failed @ H3: full pass @ H2, ran `C`.
@@ -128,8 +130,10 @@ gate_base_update: anything else              -> problem
    @ <sha>: full pass @ <sha>, ran `<command>`.` or `Narrowed gate failed
    @ ...` with the same fields from whoever ran a narrowed gate, so every
    narrowed run is on GitHub (goal 6). A developer's go in the round
-   comment, naming each narrowed run made at its head; a reviewer's in the
-   verdict; a batch's on each PR (decision 10). Basis: as decision 1. A
+   comment, naming each narrowed run made since the last round, at
+   whatever sha it ran: a red run at a merge the developer then fixed
+   never ran at the pushed head. A reviewer's go in the verdict; a batch's
+   on each PR (decision 10). Basis: as decision 1. A
    targeted command's run records nothing: the scope says it does not
    count as a full pass. Rejected: recording passes only, which leaves a
    red narrowed run unnamed.
