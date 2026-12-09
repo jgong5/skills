@@ -136,3 +136,16 @@ def test_a_mermaid_fence_over_30_lines_is_flagged():
     text = lambda n: PR.replace("It works.", fence(n) + "It works.")
     assert lint_gh_prose.lint(text(31), "pr") == ["mermaid diagram of 31 lines, max 30"]
     assert lint_gh_prose.lint(text(30), "pr") == []
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        "Full gate passed @ 1a2b3c4 in batch 5d6e7f8.",
+        "Narrowed gate passed @ 1a2b3c4 in batch 5d6e7f8: full pass @ 9a8b7c6, ran `x`.",
+        "Narrowed gate failed @ 1a2b3c4 in batch 5d6e7f8: full pass @ 9a8b7c6, ran `x`.",
+    ],
+)
+def test_a_batch_gate_line_states_its_state(first):
+    assert lint_gh_prose.lint(first, "comment") == []
+    assert lint_gh_prose.lint(first.replace(" gate", " run"), "comment")
