@@ -23,7 +23,8 @@ DEFAULTS = {"publish_language": "English", "max_tasks": "5", "split_loc": "1000"
             "landing_lock_hours": "2"}
 OPTIONAL = ("remote", "never_touch", "gate_targeted", "gate_post_land", "new_tests_dir",
             "import_check", "worktree_root", "task_label", "prose_tests",
-            "conversation_language", "test_files", "gate_jobs", "landing_lock")
+            "conversation_language", "test_files", "gate_jobs", "landing_lock",
+            "gate_base_update")
 INTEGER = ("max_tasks", "split_loc", "gate_jobs", "landing_lock_hours")
 KEYS = REQUIRED + OPTIONAL + tuple(DEFAULTS) + ("gate_wave",)  # gate_wave: deprecated alias
 
@@ -107,6 +108,11 @@ def load(path=DEFAULT_PATH, ref=None):
     for k in INTEGER:
         if not keys[k].isdigit() or int(keys[k]) < 1:
             problems.append(f"{k} must be a positive integer, got {keys[k]!r}")
+    flag = keys.get("gate_base_update")
+    if flag not in (None, "true", "false"):
+        problems.append(f"gate_base_update must be true or false, got {flag!r}")
+    elif flag == "true" and "gate_targeted" not in keys:
+        problems.append("gate_base_update: true needs gate_targeted, the command it narrows to")
     if "repo" in keys and "remote" not in keys:
         found = remotes_for(keys["repo"], git("remote", "-v"))
         if len(found) == 1:
