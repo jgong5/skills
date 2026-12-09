@@ -22,9 +22,9 @@ Check in your own worktree or `git archive` snapshot of the head, never in
 the developer's tree, and run `<import_check>` there when it is set.
 
 - **Gates 1-3** (`develop.md`, Pass the gates), as they apply to this task:
-  run the task gate yourself; confirm no existing test was edited without a justification in
-  the Dev record; confirm the new tests reach code the PR did not add;
-  confirm the brief's named result, the one it stated, is shown.
+  run the task gate yourself; confirm no existing test was edited without a
+  justification in the Dev record; confirm the new tests reach code the PR
+  did not add; confirm the brief's named result, the one it stated, is shown.
 - **The targeted command**, when `<gate_targeted>` is set, at every review,
   a delta review included: the latest `Targeted command:` line in the
   thread leaves out nothing the PR's change plainly reaches, and passes at
