@@ -536,3 +536,111 @@ def test_base_update_whose_head_conflicts_with_the_tip_exits_4(gh, capsys):
     gated_pr(gh, pr_file=("f", "b"), tip_file=("f", "c"))
     assert run("gate", 1) == 4
     assert "conflicts with the tip" in capsys.readouterr().out
+
+
+def two_gated(gh, commands=("pytest x", "pytest x"), full=(True, True)):
+    """PRs #1 and #2 off one base, each approved at its head with its targeted command
+    and, where `full` says so, a full pass there; then the tip moves."""
+    w = gh.work
+    (w / ".claude" / "agent-team.md").write_text(GATED)
+    t0 = commit(w, ("f", "a"))
+    git(w, "push", "-q", "origin", "dev")
+    for n, command, passed in zip((1, 2), commands, full):
+        git(w, "checkout", "-q", "-B", f"t{n}", t0)
+        h = commit(w, (f"x{n}", "1"))
+        open_pr(gh, n, "dev", h)
+        say(gh, n, f"Round 1 pushed {h[:9]}.\nTargeted command: `{command}`")
+        if passed:
+            say(gh, n, f"Full gate passed @ {h[:9]}.")
+    git(w, "checkout", "-q", "-B", "tip", t0)
+    git(w, "push", "-q", "origin", f"{commit(w, ('w', '1'))}:dev")
+
+
+def gate_lines(gh, n):
+    return [c["body"] for c in gh.prs[n]["comments"] if " gate " in c["body"]
+            and c["author"]["login"] == "orc"]
+
+
+def test_base_update_batch_with_one_pr_without_a_full_pass_records_gate_task(gh, capsys):
+    two_gated(gh, full=(True, False))
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    rec = record(gh)
+    assert rec["gate"] == "true"
+    assert [r["full_pass"] for r in rec["prs"]] == [gh.head(1)[:9], None]
+    assert "#2 runs true: no full pass" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("commands, joined", [
+    (("pytest x", "pytest x"), "pytest x"),
+    (("pytest x", "pytest y"), "pytest x && pytest y")])
+def test_base_update_batch_of_narrowing_prs_records_their_distinct_commands(
+        gh, capsys, commands, joined):
+    two_gated(gh, commands)
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    rec = record(gh)
+    assert rec["gate"] == joined
+    assert [r["full_pass"] for r in rec["prs"]] == [gh.head(1)[:9], gh.head(2)[:9]]
+    assert "runs true" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("full", [(True, True), (True, False)])
+def test_base_update_land_posts_the_batch_run_before_landing_and_a_rerun_posts_none(
+        gh, monkeypatch, full):
+    two_gated(gh, ("pytest x", "pytest y"), full)
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    rec = record(gh)
+    real = gh.merge
+    monkeypatch.setattr(gh, "merge", lambda n, args: "failed")
+    assert run("land", "--record", "rec.json", "--message-dir", "msgs") == 5
+    for n, row in zip((1, 2), rec["prs"]):
+        at = f"@ {row['sha'][:9]} in batch {rec['commit'][:9]}"
+        assert gate_lines(gh, n) == [
+            f"Narrowed gate passed {at}: full pass @ {row['sha'][:9]}, ran `pytest x && pytest y`."
+            if all(full) else f"Full gate passed {at}."]
+        # A PR the stopped landing left open has the batch's pass on record.
+        assert pr_state.state(n, "me/proj")["full_pass"] == row["sha"][:9]
+
+    monkeypatch.setattr(gh, "merge", real)
+    assert run("land", "--record", "rec.json", "--message-dir", "msgs") == 0
+    assert gh.prs[1]["state"] == gh.prs[2]["state"] == "MERGED"
+    assert len(gate_lines(gh, 1)) == len(gate_lines(gh, 2)) == 1
+    comments = [i for i, c in enumerate(gh.calls) if c[:2] == ["pr", "comment"]]
+    assert comments and max(comments) < gh.calls.index(next(
+        c for c in gh.calls if c[:3] == ["api", "-X", "PUT"]))
+
+
+def test_base_update_failed_posts_the_failed_line_on_each_open_pr_once(gh):
+    two_gated(gh, ("pytest x", "pytest y"))
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    rec = record(gh)
+    gh.prs[2]["state"] = "CLOSED"
+    assert run("failed", "--record", "rec.json") == 0
+    assert run("failed", "--record", "rec.json") == 0
+    row = rec["prs"][0]
+    assert gate_lines(gh, 1) == [
+        f"Narrowed gate failed @ {row['sha'][:9]} in batch {rec['commit'][:9]}: "
+        f"full pass @ {row['sha'][:9]}, ran `pytest x && pytest y`."]
+    assert gate_lines(gh, 2) == []
+
+
+@pytest.mark.parametrize("case", ["gate_task", "absent"])
+def test_base_update_failed_on_a_record_with_no_narrowed_gate_posts_nothing_and_exits_2(
+        gh, case):
+    two_gated(gh, full=(True, case != "gate_task"))
+    if case == "absent":
+        (gh.work / ".claude" / "agent-team.md").write_text(OVERLAY)
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    assert record(gh).get("gate") == ("true" if case == "gate_task" else None)
+    assert run("failed", "--record", "rec.json") == 2
+    assert not [c for c in gh.calls if c[:2] == ["pr", "comment"]]
+
+
+def test_base_update_unset_records_no_gate_and_land_posts_no_gate_line(gh):
+    two_gated(gh)
+    (gh.work / ".claude" / "agent-team.md").write_text(GATED.replace("gate_base_update: true\n", ""))
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    rec = record(gh)
+    assert "gate" not in rec and not any("full_pass" in r for r in rec["prs"])
+    assert run("land", "--record", "rec.json", "--message-dir", "msgs") == 0
+    assert gh.prs[1]["state"] == gh.prs[2]["state"] == "MERGED"
+    assert gate_lines(gh, 1) == gate_lines(gh, 2) == []
