@@ -354,3 +354,7 @@ file" by name, so reword either here and `auto.md` with it.
 - `third-party-triage.md`: `pr_state.py` holds PRs agent-team did not
   open, and `/agent-team triage` takes third-party issues and PRs in
   ([#305](https://github.com/jgong5/skills/issues/305)).
+- `gate-base-update.md`: each PR's targeted command, built from
+  `gate_targeted`, and the opt-in `gate_base_update` key, under which a PR
+  gated again only because its base moved runs that command
+  ([#319](https://github.com/jgong5/skills/issues/319)).
