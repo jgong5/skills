@@ -4,6 +4,7 @@
 Usage: batch.py merge PR... --record FILE [--lock SHA] [--ref REV]
        batch.py land --record FILE --message-dir DIR [--ref REV]
        batch.py unlock [SHA] [--ref REV]
+       batch.py gate PR [--head SHA] [--ref REV]
 
 Run from inside the repository. `merge` merges each approved head onto the
 integration tip in the order given, as local commits it never pushes, writes
@@ -25,6 +26,14 @@ still it (exit 6 if not), and releases it at every exit. `unlock SHA` deletes
 the lock only while it is SHA (exit 6 if not); bare `unlock` deletes the
 landing lock whoever holds it and prints its holder. Exit 6, from any of
 them, means another run holds the lock.
+
+`gate` prints, as JSON, the gate a base update of PR runs at its head, or at
+--head SHA, a local commit: {"gate", "full_pass", "why"}. With
+`gate_base_update: true` it is the PR's targeted command, resting on its
+latest full pass, when the thread records both and the full-passed sha and the
+APPROVE's sha each merge onto the fetched tip as the same tree as the head
+does; else `<gate_task>`, with why not. Exit 4 when the head conflicts with
+the tip.
 """
 
 import argparse
@@ -167,6 +176,27 @@ def land_all(keys, record, message_dir, ref=None):
             land.lock_release(keys, lock)
 
 
+def gate(keys, s, tip, head, tree):
+    """The gate a base update at `head` runs: the targeted command, or <gate_task> and why.
+
+    `tree` is `head` merged onto `tip`; `s` is pr_state.state's reading of the PR."""
+    full, why = s["full_pass"], None
+    if keys.get("gate_base_update") != "true":
+        why = "gate_base_update is off"
+    elif not full:
+        why = "no full pass"
+    elif not (s["targeted"] and s["verdict"]["sha"]):
+        why = "no targeted command an APPROVE covers"
+    elif off := land.tree_check(tip, full, expect=tree):
+        why = (f"full pass {full} conflicts with the tip" if off.startswith("conflicts")
+               else f"own change at {head[:12]} differs from full pass {full}")
+    elif land.tree_check(tip, s["verdict"]["sha"], expect=tree):
+        why = f"the APPROVE @ {s['verdict']['sha']} covers another change"
+    if why:
+        return {"gate": keys["gate_task"], "full_pass": None, "why": why}
+    return {"gate": s["targeted"], "full_pass": full, "why": None}
+
+
 def unlock(keys, sha=None):
     """Delete the landing lock: only while it is `sha` when given, else whoever holds it."""
     if "landing_lock" not in keys:
@@ -193,7 +223,10 @@ def main(argv=None):
     l.add_argument("--message-dir", required=True)
     u = sub.add_parser("unlock")
     u.add_argument("sha", nargs="?")
-    for p in (m, l, u):
+    g = sub.add_parser("gate")
+    g.add_argument("pr", type=int)
+    g.add_argument("--head", help="a local commit to gate instead of the PR's head")
+    for p in (m, l, u, g):
         p.add_argument("--ref", help="read the overlay as committed at REV (overlay.py --ref)")
     a = ap.parse_args(argv)
     keys, _, problems = overlay.load(ref=a.ref)
@@ -207,6 +240,17 @@ def main(argv=None):
             if took:
                 land.lock_release(keys, lock)
             raise
+    elif a.cmd == "gate":
+        s = pr_state.state(a.pr, keys["repo"])
+        tip = land.fetch_tip(keys["remote"], keys["integration_branch"], a.pr)
+        want = a.head or s["head"]
+        rc, head = git("rev-parse", "--verify", f"{want}^{{commit}}")
+        if rc:
+            stop(2, f"no local commit {want}: {head}")
+        rc, out = git("merge-tree", "--write-tree", tip, head)
+        if rc:
+            stop(4, f"{head[:12]} conflicts with the tip {tip[:12]}:\n{out}")
+        print(json.dumps(gate(keys, s, tip, head, out.splitlines()[0]), indent=1))
     elif a.cmd == "land":
         land_all(keys, a.record, a.message_dir, a.ref)
     else:
