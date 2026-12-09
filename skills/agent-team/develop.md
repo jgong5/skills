@@ -57,6 +57,13 @@ sets, stop and escalate.
    (environment, exclusions, exit codes), and without dropping a test it
    already selects. It must run from any worktree's root, the reviewer's and
    the batch's included, so it names no file outside the tree.
+
+   With `<gate_base_update>` set to `true`, a round whose only new commits
+   merge the base in (`rules.md`, Branches) runs, in place of the task gate,
+   the `gate` that `python3 <skill-dir>/batch.py gate <pr> --head <sha>`
+   prints for the merge: the targeted command, or `<gate_task>` and why
+   not. A red narrowed run is not pushed: fix it with a commit on top, a round
+   that changed code, so the task gate runs.
 2. **New tests for what the task added**, in `<new_tests_dir>` when set, in
    the project's style. **They must exercise something the PR did not itself
    add**: a new module plus tests for that module, imported by nothing else,
@@ -83,6 +90,11 @@ The round comment of each round that sets or changes the targeted command
 carries it on a line of its own, ``Targeted command: `<command>` `` with
 nothing after the closing backtick, which is where the command is read to;
 the latest such line is the command in force.
+Every round comment also carries, each on a line of its own, every gate run
+since the last round that a later gate reads: `Full gate passed @ <sha>.`
+for each green `<gate_task>` run, and ``Narrowed gate passed @ <sha>:
+full pass @ <S>, ran `<command>`.``, or `failed`, for each narrowed run --
+at the sha it ran, which for a red run you then fixed is not the head.
 A `Brief updated:` or a verdict that needs no new commit -- a finding
 answered by rewriting the PR body -- still gets `Round <k> pushed <sha>.`
 naming the unchanged head, with what changed or why nothing did: until a
