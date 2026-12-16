@@ -55,8 +55,8 @@ sets, stop and escalate.
    the test cases the PR adds or modifies, and the existing tests that
    exercise the code it changes -- without changing how it runs tests
    (environment, exclusions, exit codes), and without dropping a test it
-   already selects. It must run from any worktree's root, the reviewer's and
-   the batch's included, so it names no file outside the tree.
+   already selects. It must run from any worktree's root, the batch's
+   included, so it names no file outside the tree.
 
    With `<gate_base_update>` set to `true`, a round whose only new commits
    merge the base in (`rules.md`, Branches) runs, in place of the task gate,
@@ -82,7 +82,9 @@ fix.
 The PR targets `<integration_branch>` (or the parent's branch when stacked),
 its title says what the task does, and its body follows `gh-prose`'s PR body
 shape and names the issue (`Closes #<n>`); its `## Testing` shows the named
-result and the task gate's line. Rewrite the body in place each
+result and the task gate's run -- the command, the sha it ran at, and its
+result line (pass/fail counts) -- which the reviewer reads instead of
+rerunning it. Rewrite the body in place each
 round so it describes the current state. After every push, comment
 `Round <k> pushed <sha>.` with what changed since the last round, one line
 per answered finding: fixed in which commit, or why not, with evidence.

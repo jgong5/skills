@@ -13,6 +13,10 @@ theirs. `batch.py` decides which gate runs, from lines that trusted
 commenters wrote in each PR's thread. Both keys unset, every gate runs as
 today.
 
+Since superseded in part: reviewers no longer run any gate; they read
+the developer's report of each run (`review.md`, Check), and the
+scenarios below that show a reviewer running one are history.
+
 ## Scenarios
 
 ### S1. A round with `gate_targeted` set (goals 2, 3)

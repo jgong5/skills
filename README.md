@@ -479,7 +479,7 @@ two integration branches, or a run can use an overlay still in an unlanded
 PR. The `conversation_language` key sets the language agents
 use when they talk to you. The optional `gate_targeted` key is the starting
 point of each PR's targeted command, a faster gate that selects the tests
-the change reaches; developers and reviewers run it instead of the full
+the change reaches; developers run it instead of the full
 gate, which still runs on every batch before landing. With
 `gate_base_update: true` beside it, a PR that already passed the full gate
 and is gated again only because its base moved runs its targeted command
