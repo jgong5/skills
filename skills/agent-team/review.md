@@ -22,25 +22,25 @@ Check in your own worktree or `git archive` snapshot of the head, never in
 the developer's tree, and run `<import_check>` there when it is set.
 
 - **Gates 1-3** (`develop.md`, Pass the gates), as they apply to this task:
-  run the task gate yourself; confirm no existing test was edited without a
+  read the developer's task gate report, do not rerun it -- the batch gate
+  runs again before landing (`land.md`, Land a batch). The report names
+  the command, the head it ran at, and its result; one missing, at another
+  sha, or red is blocking. Confirm no existing test was edited without a
   justification in the Dev record; confirm the new tests reach code the PR
   did not add; confirm the brief's named result, the one it stated, is shown.
 - **The targeted command**, when `<gate_targeted>` is set, except on a
   spike, at every review, a delta review included: the latest `Targeted
   command:` line in the thread leaves out nothing the PR's change plainly
-  reaches, and passes at the head -- that run is the task gate. No such
-  line, or a test the change plainly reaches left out, is a blocking
-  finding: your APPROVE is what makes the command the one later gates may
-  run in place of `<gate_task>`.
+  reaches, and the developer's report shows it green at the head -- that
+  run is the task gate. No such line, or a test the change plainly reaches
+  left out, is a blocking finding: your APPROVE is what makes the command
+  the one later gates may run in place of `<gate_task>`.
 - **A base update**, with `<gate_base_update>` set to `true`: a delta
-  whose only new commits merge the base in runs, in place of the task
-  gate, the `gate` that `python3 <skill-dir>/batch.py gate <pr>` prints
-  for the head, run from your worktree or any clone of `<repo>`: it runs
-  `git` there, so not in an archive snapshot. The verdict carries that
-  run on a line of its own below its first, passed or failed: `Full gate
-  passed @ <head>.` for a green `<gate_task>`, else ``Narrowed gate
-  passed @ <head>: full pass @ <S>, ran `<command>`.``, or `failed`. A
-  red run is blocking.
+  whose only new commits merge the base in needs, in place of the task
+  gate report, the round comment's line for the `gate` that `batch.py
+  gate` picked at the head (`develop.md`, Open or update the PR): `Full
+  gate passed @ <head>.` or ``Narrowed gate passed @ <head>: ...``. One
+  missing or failed is blocking.
 - **A spike** (`spike.md`) lands nothing, so the task gate and the new-test
   gate do not apply. Gate 3 is a reproduction, in every review, a delta
   review included: run the command the PR body's `## Testing` states,
