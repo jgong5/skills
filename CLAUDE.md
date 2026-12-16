@@ -292,7 +292,7 @@ PR's turn from its thread. Contracts that span files:
   @ <sha>` are read at a line's start from trusted commenters by
   `pr_state.py`'s `TARGETED` and `FULL_PASS`. `Full gate passed @` and
   `Narrowed gate passed @` or `failed @` go below the first line of a
-  round comment (`develop.md`) or a verdict (`review.md`), and `batch.py`'s
+  round comment (`develop.md`), and `batch.py`'s
   `post_gate` posts them as a comment's first line, which
   `lint_gh_prose.py`'s `STATE` accepts. Reword a line in all its homes.
 - `land.py`'s exit codes are what `land.md` branches on.
