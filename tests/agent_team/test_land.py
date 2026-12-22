@@ -393,6 +393,15 @@ def test_a_fetch_after_the_tip_fetch_does_not_change_the_tip(repo, fake_gh, monk
     assert run(monkeypatch) == 0
 
 
+def test_the_tip_fetch_leaves_the_remote_tracking_branch_alone(repo, fake_gh, monkeypatch):
+    """A concurrent plain `git fetch` holds that ref's lock; land.py writing it too fails."""
+    fake_gh.head = branch_with(repo, ("h", "pr"))
+    tip = repo.land_on_tip(("g", "new"))
+    git(repo.work, "update-ref", "refs/remotes/origin/dev", repo.base)
+    assert land.fetch_tip("origin", "dev", 7) == tip
+    assert git(repo.work, "rev-parse", "refs/remotes/origin/dev") == repo.base
+
+
 def test_ref_resolves_every_key_through_the_named_revision(repo, fake_gh, monkeypatch):
     blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=repo.work, input=OVERLAY,
                           capture_output=True, text=True, check=True).stdout.strip()
