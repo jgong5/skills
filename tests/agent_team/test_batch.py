@@ -71,7 +71,7 @@ class GitHub:
             return "[]"
         if args[:2] == ["issue", "view"]:  # PR n delivers issue n, which claims its branch
             return json.dumps({"labels": [], "comments": [
-                {"body": f"Claimed: branch {self.prs[int(args[2])]['branch']}."}]})
+                {"authorAssociation": "OWNER", "body": f"Claimed: branch {self.prs[int(args[2])]['branch']}."}]})
         if args[:2] == ["issue", "list"]:  # no open auto umbrella
             return "[]"
         if args[0] == "api" and "/stacks?pull_request=" in args[1]:

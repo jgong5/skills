@@ -8,7 +8,7 @@ HEAD = "c0ffee1234567890c0ffee1234567890c0ffee12"
 
 
 def comment(at, body, who="dev"):
-    return {"createdAt": at, "author": {"login": who}, "body": body}
+    return {"createdAt": at, "author": {"login": who}, "authorAssociation": "OWNER", "body": body}
 
 
 def make_pr(comments=(), reviews=(), labels=(), closes=(7,), state="OPEN", head=HEAD, body=""):
@@ -28,10 +28,11 @@ ROUND = comment("2026-01-05T00:00:00Z", "Round 2 pushed c0ffee1.")
 @pytest.fixture
 def fake_gh(monkeypatch):
     """Serve `gh pr view` from .pr, `gh issue view N` from .issues[N] (labels) and .claims[N]
-    (comment bodies, by default a claim naming task-7), the open auto umbrellas from .umbrellas,
+    (comment bodies, by default a claim naming task-7, by a .claimant), the open auto umbrellas from .umbrellas,
     `gh pr list` from .closed and `gh api PATH` from .api[PATH]."""
     class Fake:
         pr, issues, closed, api, claims, umbrellas = make_pr(), {}, [], {}, {}, []
+        claimant = "OWNER"
 
         def __call__(self, args, check=True):
             if args[:2] == ["pr", "view"]:
@@ -39,7 +40,7 @@ def fake_gh(monkeypatch):
             if args[:2] == ["issue", "view"]:
                 n = int(args[2])
                 return json.dumps({"labels": [{"name": l} for l in self.issues.get(n, ())],
-                                   "comments": [comment("2026-01-01T00:00:00Z", b, "orc")
+                                   "comments": [said("2026-01-01T00:00:00Z", b, self.claimant, "orc")
                                                 for b in self.claims.get(n, ["Claimed: branch task-7."])]})
             if args[:2] == ["issue", "list"]:
                 assert {"agent-team/auto", "open"} <= set(args)
@@ -108,7 +109,7 @@ def test_a_round_naming_a_request_changes_head_is_the_reviewers_turn_until_the_n
 def test_a_review_body_counts_and_approved_is_not_approve(fake_gh):
     fake_gh.pr = make_pr(
         [comment("2026-01-03T00:00:00Z", "APPROVED by the team lead, see below", "x")],
-        reviews=[{"submittedAt": "2026-01-02T00:00:00Z", "author": {"login": "rev"},
+        reviews=[{"submittedAt": "2026-01-02T00:00:00Z", "author": {"login": "rev"}, "authorAssociation": "OWNER",
                   "body": "APPROVE @ c0ffee1."}])
     s = pr_state.state(7)
     assert s["verdict"]["author"] == "rev" and s["turn"] == "land"
@@ -176,7 +177,7 @@ def test_no_verdict_or_a_verdict_without_a_sha_is_the_reviewers_turn(fake_gh):
 def test_a_pending_review_is_not_in_the_thread(fake_gh):
     # GitHub leaves submittedAt null on a review not yet submitted.
     fake_gh.pr = make_pr([comment("2026-01-02T00:00:00Z", "APPROVE @ c0ffee1.", "rev")],
-                         reviews=[{"submittedAt": None, "author": {"login": "rev"},
+                         reviews=[{"submittedAt": None, "author": {"login": "rev"}, "authorAssociation": "OWNER",
                                    "body": "REQUEST CHANGES @ c0ffee1: 1 blocking."}])
     assert pr_state.state(7)["turn"] == "land"
 
@@ -481,3 +482,49 @@ def test_base_update_a_trusted_reviews_lines_are_read_like_a_comments(fake_gh):
                           "Full gate passed @ c0ffee1."}])
     s = pr_state.state(7)
     assert s["full_pass"] == "c0ffee1" and s["targeted"] == "pytest tests/a"
+
+
+OUTSIDER = pytest.mark.parametrize("assoc", ["CONTRIBUTOR", "NONE"])
+
+
+@OUTSIDER
+def test_an_outsiders_approve_does_not_land_a_pr(fake_gh, assoc):
+    rc = comment("2026-01-02T00:00:00Z", "REQUEST CHANGES @ c0ffee1: 1 blocking.", "rev")
+    approve = said("2026-01-03T00:00:00Z", "APPROVE @ c0ffee1.", assoc, "outsider")
+    for thread in ({"comments": [rc, approve]},
+                   {"comments": [rc], "reviews": [{**approve, "submittedAt": approve["createdAt"]}]}):
+        fake_gh.pr = make_pr(**thread)
+        s = pr_state.state(7)
+        assert s["turn"] == "developer" and s["verdict"]["author"] == "rev" and s["verdicts"] == 1
+
+
+@OUTSIDER
+@pytest.mark.parametrize("line", ["REQUEST CHANGES @ c0ffee1: 1 blocking.", "Ruling: (a) keep it.",
+                                  "Ruling on #9 affects this: wait.", "Brief updated: Fix."])
+def test_an_outsiders_state_line_does_not_hold_an_approved_pr(fake_gh, assoc, line):
+    fake_gh.pr = make_pr([*APPROVED, said("2026-01-03T00:00:00Z", line, assoc, "outsider")])
+    s = pr_state.state(7)
+    assert s["turn"] == "land" and s["holds"] == [] and s["verdicts"] == 1
+
+
+@OUTSIDER
+def test_an_outsiders_round_comment_does_not_announce_a_head(fake_gh, assoc):
+    fake_gh.pr = make_pr([dict(ROUND, authorAssociation=assoc)])
+    s = pr_state.state(7)
+    assert s["turn"] == "developer" and s["holds"][-1].endswith("no round comment")
+
+
+@OUTSIDER
+def test_an_outsiders_ruling_does_not_lift_the_closed_parent_hold(fake_gh, assoc):
+    fake_gh.pr = make_pr([*APPROVED, said("2026-01-04T00:00:00Z", "Ruling: (a) land it.", assoc, "outsider")])
+    fake_gh.closed = [{"number": 5, "closedAt": "2026-01-03T00:00:00Z", "headRefName": "task-5"}]
+    fake_gh.api = {"repos/me/proj/pulls/5/commits": HEAD + "\n"}
+    s = pr_state.state(7, "me/proj")
+    assert s["turn"] == "held" and s["holds"] == ["contains commits of #5, closed unmerged"]
+
+
+@OUTSIDER
+def test_an_outsiders_claim_does_not_make_a_pr_agent_teams(fake_gh, assoc):
+    fake_gh.pr, fake_gh.claimant = make_pr(APPROVED), assoc
+    s = pr_state.state(7)
+    assert s["turn"] == "held" and s["holds"] == ["not agent-team's: no claim on #7 names branch task-7"]

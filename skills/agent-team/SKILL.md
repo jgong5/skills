@@ -174,7 +174,8 @@ only until its final report.
      owner removes the label;
    - **in progress** -- its own PR is open: an open PR that delivers it
      and whose head branch a `Claimed: branch <name>.` comment on it
-     names. Or it has a `Claimed` comment and every open dependency is
+     names, posted by an `OWNER`, `MEMBER` or `COLLABORATOR`. Or it has
+     a `Claimed` comment and every open dependency is
      stackable (below), held ones included: a dependency added after the
      claim, such as a designer's spike, blocks it;
    - **untriaged** -- an open PR that delivers it is held by `pr_state.py`
