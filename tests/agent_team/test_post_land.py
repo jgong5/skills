@@ -6,12 +6,14 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+import land
 import post_land
 import pr_state
 from test_land import ONE_KEY_UNSET, SHORT_OVERLAY, Repo, commit, elsewhere, git
 
 HOURS = 3  # not landing_lock_hours' default, so the overlay's value is what counts
-SHORT = SHORT_OVERLAY.replace("landing_lock: lock\n", f"landing_lock: lock\nlanding_lock_hours: {HOURS}\n")
+OFF = SHORT_OVERLAY.replace("landing_lock: lock\n", f"landing_lock: lock\nlanding_lock_hours: {HOURS}\n")
+SHORT = OFF.replace("landing_lock: lock\n", "landing_lock: lock\ngate_post_land: make slow\n")
 
 
 class Statuses:
@@ -168,6 +170,25 @@ def test_with_either_key_unset_every_command_exits_2_and_asks_github_nothing(
     monkeypatch.setattr(pr_state, "gh", refused)
     (repo.work / ".claude" / "agent-team.md").write_text(overlay)
     assert run(*[repo.base if a == "SHA" else a for a in args])[0] == 2
+
+
+def test_post_land_off_starts_nothing_until_the_gate_is_set(repo, github, monkeypatch, run):
+    overlay = repo.work / ".claude" / "agent-team.md"
+    overlay.write_text(OFF)
+    with monkeypatch.context() as m:
+        m.setattr(pr_state, "gh", None)  # any call to GitHub raises
+        code, out = run("start")
+    assert code == 3 and "gate_post_land is not set" in out
+    assert git(repo.work, "for-each-ref", land.TIP) == ""  # nothing was fetched
+    overlay.write_text(SHORT)
+    assert run("start") == (0, repo.base)
+    assert states(github) == [(repo.base, "pending")]
+
+
+def test_post_land_off_counts_the_alias_gate_wave_as_set(repo, github, run):
+    (repo.work / ".claude" / "agent-team.md").write_text(SHORT.replace("gate_post_land", "gate_wave"))
+    assert run("start") == (0, repo.base)
+    assert states(github) == [(repo.base, "pending")]
 
 
 def test_ref_reads_the_overlay_as_committed(repo, github, run):
