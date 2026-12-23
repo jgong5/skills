@@ -8,7 +8,7 @@ import pytest
 import batch
 import land
 import pr_state
-from test_land import KEYS, elsewhere, lock_at
+from test_land import KEYS, busy_refs, elsewhere, lock_at
 
 OVERLAY = """---
 repo: me/proj
@@ -677,6 +677,13 @@ def test_short_window_batch_names_the_pr_with_no_full_pass_and_the_others_merge_
     assert rec["lock"] == lock_at(gh)
 
 
+def test_short_window_record_holds_each_prs_targeted_command(gh):
+    two_gated(gh, ("pytest x", "pytest y"))
+    overlay(gh, SHORT)
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    assert [r["targeted"] for r in record(gh)["prs"]] == ["pytest x", "pytest y"]
+
+
 def test_short_window_batch_names_every_pr_that_falls_back_with_its_own_reason(gh, capsys):
     two_gated(gh, ("pytest x", "env A=1 true -q"), full=(False, True))
     overlay(gh, SHORT)
@@ -785,7 +792,7 @@ def test_batch_gate_one_full_gate_outside_the_lock_lets_every_pr_take_the_short_
     assert capsys.readouterr().out.split() == [rec["commit"]]
     assert rec["gate"] == "true" and "lock" not in rec and lock_at(gh) is None
     assert git(gh.work, "ls-tree", "--name-only", rec["commit"]).split() == ["f", "w", "x1", "x2"]
-    assert run("passed", "--record", "full.json") == 0
+    assert run("passed", "--record", "full.json", "--status", 0) == 0
     assert [gate_lines(gh, n) for n in (1, 2)] == [
         [f"Full gate passed {in_batch(rec, i)}."] for i in (0, 1)]
     assert lock_at(gh) is None
@@ -812,9 +819,7 @@ def test_batch_gate_merges_while_another_clone_holds_the_lock_and_landing_is_pau
 def test_batch_gate_merge_shares_no_local_ref_with_another_call_in_the_clone(gh):
     two_gated(gh, full=(False, False))
     overlay(gh, SHORT)
-    busy = gh.work / ".git" / f"{land.TIP}.lock"  # as while another call's fetch writes the ref
-    busy.parent.mkdir(parents=True, exist_ok=True)
-    busy.touch()
+    busy_refs(gh)
     assert run("merge", 1, 2, "--record", "full.json", "--full") == 0
     assert record(gh, "full.json")["tip"] == git(gh.remote, "rev-parse", "dev")
     assert git(gh.work, "for-each-ref", "refs/agent-team") == ""
@@ -829,7 +834,7 @@ def test_batch_gate_that_never_passed_covers_no_pr(gh, capsys):
 def test_batch_gate_passed_names_the_tests_red_on_the_tip_too_and_still_covers(gh):
     rec = full_batch(gh)
     assert run("except", "--record", "full.json", "--issue", 7, "t.py::a", "t.py::b") == 0
-    assert run("passed", "--record", "full.json") == 0
+    assert run("passed", "--record", "full.json", "--status", 0) == 0
     tip = git(gh.remote, "rev-parse", "dev")[:9]
     for n in (1, 2):
         assert gate_lines(gh, n) == [f"Full gate passed {in_batch(rec, n - 1)}, except "
@@ -838,11 +843,25 @@ def test_batch_gate_passed_names_the_tests_red_on_the_tip_too_and_still_covers(g
     assert run("merge", 1, 2, "--record", "rec.json") == 0
 
 
+def test_batch_gate_passed_refuses_a_red_gate_until_except_names_its_tests(gh, capsys):
+    rec = full_batch(gh)
+    assert run("passed", "--record", "full.json") == 2  # a caller that never read the gate's status
+    capsys.readouterr()
+    assert run("passed", "--record", "full.json", "--status", 124) == 3
+    assert "the gate exited 124" in capsys.readouterr().out
+    assert not [c for c in gh.calls if c[:2] == ["pr", "comment"]]
+    assert run("except", "--record", "full.json", "--issue", 7, "t.py::a") == 0
+    assert run("passed", "--record", "full.json", "--status", 1) == 0
+    for i in (0, 1):
+        assert gate_lines(gh, i + 1) == [f"Full gate passed {in_batch(rec, i)}, except `t.py::a`, "
+                                         f"red on the tip {rec['tip'][:9]} too: #7."]
+
+
 def test_batch_gate_passed_names_each_issue_with_its_own_tests(gh):
     rec = full_batch(gh)
     for issue, test in ((7, "t.py::a"), (8, "t.py::b"), (7, "t.py::c"), (7, "t.py::a")):
         assert run("except", "--record", "full.json", "--issue", issue, test) == 0
-    assert run("passed", "--record", "full.json") == 0
+    assert run("passed", "--record", "full.json", "--status", 0) == 0
     red = f"red on the tip {rec['tip'][:9]} too"
     assert gate_lines(gh, 1) == [f"Full gate passed {in_batch(rec)}, except `t.py::a t.py::c`, "
                                  f"{red}: #7, except `t.py::b`, {red}: #8."]
@@ -871,7 +890,7 @@ def test_batch_gate_does_not_cover_a_commit_pushed_while_it_ran(gh, capsys):
     git(gh.work, "checkout", "-q", "t1")
     head = commit(gh.work, ("x1", "2"))
     push(gh, 1, head)
-    assert run("passed", "--record", "full.json") == 0
+    assert run("passed", "--record", "full.json", "--status", 0) == 0
     say(gh, 1, f"APPROVE @ {head[:9]}.", at="2026-01-05T00:00:00Z")
     capsys.readouterr()
     assert refused(gh, capsys, 1, 2) == [
@@ -899,8 +918,8 @@ def test_batch_gate_record_lands_outside_the_short_window(gh):
 def test_batch_gate_passed_posts_once_and_only_on_an_open_pr(gh):
     rec = full_batch(gh)
     gh.prs[2]["state"] = "CLOSED"
-    assert run("passed", "--record", "full.json") == 0
-    assert run("passed", "--record", "full.json") == 0
+    assert run("passed", "--record", "full.json", "--status", 0) == 0
+    assert run("passed", "--record", "full.json", "--status", 0) == 0
     assert gate_lines(gh, 1) == [f"Full gate passed {in_batch(rec)}."] and gate_lines(gh, 2) == []
 
 
@@ -908,7 +927,7 @@ def test_batch_gate_passed_on_a_narrowed_record_exits_2_and_posts_nothing(gh):
     two_gated(gh)
     overlay(gh, SHORT)
     assert run("merge", 1, 2, "--record", "rec.json") == 0
-    assert run("passed", "--record", "rec.json") == 2
+    assert run("passed", "--record", "rec.json", "--status", 0) == 2
     assert gate_lines(gh, 1) == gate_lines(gh, 2) == []
 
 
@@ -917,7 +936,7 @@ def test_batch_gate_commands_exit_2_with_either_short_window_key_unset(gh, unset
     before = full_batch(gh)
     overlay(gh, SHORT.replace(unset, ""))
     assert run("merge", 1, 2, "--record", "rec.json", "--full") == 2
-    assert run("passed", "--record", "full.json") == 2
+    assert run("passed", "--record", "full.json", "--status", 0) == 2
     assert run("except", "--record", "full.json", "--issue", 7, "t.py::a") == 2
     assert not (gh.work / "rec.json").exists() and record(gh, "full.json") == before
     assert gate_lines(gh, 1) == gate_lines(gh, 2) == []

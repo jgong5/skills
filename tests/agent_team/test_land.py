@@ -200,6 +200,29 @@ def test_mergeability_never_computed_sends_no_merge(repo, fake_gh, monkeypatch):
     assert fake_gh.puts() == [] and clock[0] > land.TIMEOUT
 
 
+@pytest.mark.parametrize("done, code, took", [(3, 0, 3), (None, 5, land.TIMEOUT + 1)],
+                         ids=["merged", "never merged"])
+def test_a_merge_is_seen_within_a_second_and_still_given_the_whole_timeout(
+        repo, fake_gh, monkeypatch, done, code, took):
+    """GitHub computes mergeability after 1 s, and reports the merge at `done` s."""
+    fake_gh.head = branch_with(repo, ("g", "new"))
+    clock = [0]
+    monkeypatch.setattr(land.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(land.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+
+    def github(args, check=True):
+        if args == ["api", "repos/me/proj/pulls/7"]:
+            return json.dumps({"mergeable": True if clock[0] >= 1 else None})
+        if args[-1].endswith("/merge-async/u-1"):
+            return json.dumps({"status": "merged" if done and clock[0] >= done else "pending",
+                               "details": {"uuid": "u-1"}})
+        return fake_gh(args, check)
+
+    monkeypatch.setattr(pr_state, "gh", github)
+    assert run(monkeypatch) == code
+    assert took <= clock[0] <= took + 1
+
+
 @pytest.mark.parametrize("merged, at_head, code", [
     (True, True, 0), (True, False, 5), (False, True, 5)])
 def test_a_failed_merge_github_completed_at_the_sha_sent_exits_zero(
@@ -392,6 +415,24 @@ def test_a_fetch_after_the_tip_fetch_does_not_change_the_tip(repo, fake_gh, monk
     assert land.fetch_tip("origin", "dev", 7) == repo.base
     assert real("rev-parse", "FETCH_HEAD")[1] == other
     assert run(monkeypatch) == 0
+
+
+def busy_refs(repo):
+    """Lock the refs every call once fetched into, as git does while another call's fetch writes one."""
+    refs = repo.work / ".git" / "refs" / "agent-team"
+    refs.mkdir(parents=True, exist_ok=True)
+    for name in ("tip", "lock"):
+        (refs / f"{name}.lock").touch()
+
+
+def test_a_landing_shares_no_local_ref_with_another_call_in_the_clone(
+        repo, other, fake_gh, monkeypatch):
+    fake_gh.head = branch_with(repo, ("g", "new"))
+    mine, _ = land.lock_take(KEYS, [7])
+    busy_refs(repo)
+    assert run(monkeypatch, "--lock", mine) == 0
+    assert lock_at(repo) == mine
+    assert git(repo.work, "for-each-ref", "refs/agent-team") == ""
 
 
 def test_the_tip_fetch_leaves_the_remote_tracking_branch_alone(repo, fake_gh, monkeypatch):

@@ -568,7 +568,8 @@ claude plugin install agent-team@jgong5
 
 ### Requirements
 
-- `gh`, authenticated with write access to the overlay's `repo`
+- `gh` 2.72.0 or newer (`gh pr view --json closingIssuesReferences`),
+  authenticated with write access to the overlay's `repo`
 - git 2.40 or newer (`merge-tree --write-tree --merge-base`)
 - Python 3.10 or newer, standard library only
 - Recommended: the [`ponytail`](https://github.com/DietrichGebert/ponytail)

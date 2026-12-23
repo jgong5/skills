@@ -43,12 +43,9 @@ RECENT = 100  # first-parent commits read back from the tip
 
 def recent(keys):
     """The gate's (sha, state, date) on each recent commit, the tip first; None, None without one."""
-    rc, out = git("fetch", "-q", "--refmap=", keys["remote"],
-                  f"+refs/heads/{keys['integration_branch']}:{land.TIP}")
-    if rc:
-        stop(4, f"fetch failed: {out}")
+    tip = land.fetch_tip(keys["remote"], keys["integration_branch"])
     # GitHub's own `history` also follows second parents, so each commit is asked for by sha.
-    shas = git("rev-list", "--first-parent", f"-{RECENT}", land.TIP)[1].split()
+    shas = git("rev-list", "--first-parent", f"-{RECENT}", tip)[1].split()
     owner, name = keys["repo"].split("/")
     query = (f'query {{ repository(owner: "{owner}", name: "{name}") {{ '
              + " ".join(f'c{i}: object(oid: "{sha}") {{ ...gate }}' for i, sha in enumerate(shas))

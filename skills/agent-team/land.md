@@ -115,13 +115,11 @@ follows a conflict. From the main worktree, with the PRs in landing order
    failure on each PR. Then land nothing from the batch, and gate each PR
    alone with `<gate_task>`, whatever its record's `gate`: `batch.py
    merge` of it and the PRs below it in its stack, each with its own record and with
-   `--lock` set to the latest record's `lock`. Run these
-   merges one after another: each fetches the tip into the same ref
-   (`land.TIP`), so two at once can fail on git's ref lock. Each record's
+   `--lock` set to the latest record's `lock`. Each record's
    `tip` must be the batch record's; a moved tip leaves the batch record
-   stale too, so merge the whole batch again. Only the gates run in
-   parallel: gate each commit they print in its own detached scratch
-   worktree, at most `<gate_jobs>` at once.
+   stale too, so merge the whole batch again. Gate each commit they print
+   in its own detached scratch worktree, in parallel, at most `<gate_jobs>`
+   at once.
    A PR red alone while every PR below it is
    green alone leaves the batch, with the PRs above it in its stack: post
    `REQUEST CHANGES @ <head>: 1 blocking.` on it with the failing test ids,
@@ -229,18 +227,23 @@ worktree of the commit it tests.
    its stack. It merges as in Land a batch, but takes no lock and goes on
    while landing is paused. Give each gate a record file of its own.
 2. Run `<gate_task>` on the commit it prints.
-3. Green: `batch.py passed --record R` posts `Full gate passed @ <sha> in
-   batch <commit>.` on each open PR, which can then take the window. Exit 2
-   means `<gate_task>` changed since the merge: start again at step 1. Red:
-   Judge a red.
+3. Green: `batch.py passed --record R --status <the gate's own exit>` posts
+   `Full gate passed @ <sha> in batch <commit>.` on each open PR, which can
+   then take the window. Exit 2 means `<gate_task>` changed since the merge:
+   start again at step 1. Red: Judge a red; until `except` has named its
+   tests, `passed` posts nothing and exits 3.
+
+To withdraw a pass posted by mistake, delete its comment on each PR (`gh api
+-X DELETE repos/<repo>/issues/comments/<id>`): `pr_state.py` reads the line
+in any comment, so a correction below it withdraws nothing.
 
 ### Land it
 
 1. `batch.py merge <pr>... --record R`, with a new record file, takes the
    lock and refuses each PR that no full pass covers.
-2. The short check: run each distinct `targeted` that `pr_state.py` prints
-   for R's PRs on `R.commit`, each by itself. R's `gate` joins them with
-   `&&`, where a red one skips the rest.
+2. The short check: run each distinct `targeted` among R's `prs` on
+   `R.commit`, each by itself. R's `gate` joins them with `&&`, where a red
+   one skips the rest.
 3. Green: `batch.py land`, as in Land a batch. Red: Judge a red.
 
 What either merge refuses, with no record written:
@@ -278,8 +281,10 @@ What the reds are, and how to read one at a commit:
 - **A targeted command names a test that `R.commit` lacks**, as when another
   landing renamed it: read that red no further. Each PR that records the
   command gets `REQUEST CHANGES @ <its sha in R>: 1 blocking.`, naming the
-  test and what removed it, the tip or a PR in R, and asking for a new
-  `Targeted command:` line. It leaves with those stacked on it.
+  test and what removed it, the tip or a PR in R. It asks for the tip to be
+  merged in once it holds that change, since the PR's head lacks the new name
+  until then, and for a new `Targeted command:` line. The PR leaves with those
+  stacked on it.
 - **A test that `R.commit` has and another commit lacks is green there.**
   Leave it out of any run there, a whole one too: `pytest` given a missing
   file runs nothing. A command left with no test is green without a run:
@@ -303,8 +308,8 @@ a verdict, run `batch.py failed --record R`, then `batch.py unlock <R.lock>`.
 4. **Act on the whole set.**
    - Every red is a test of the branch's: run `batch.py except --record R
      --issue <n> <test>...` once per issue, naming the red tests it is for.
-     Then `batch.py passed` after a full gate, or `batch.py land` after a
-     short check; the line it posts names them.
+     Then `batch.py passed`, with the red gate's own exit, after a full gate,
+     or `batch.py land` after a short check; the line it posts names them.
    - A command is the branch's: nothing is covered. The PRs that run it leave
      the batch; for `<gate_task>`, that is all of them.
    - A red is the batch's: narrow it to its PR, below, which leaves.
@@ -368,7 +373,8 @@ either. While it is open, `batch.py merge`, `batch.py land` and `land.py` exit
 3 with `landing paused by #I`: land nothing more this pass. Gates, `merge
 --full`, `passed`, reviews, development and closing a spike go on.
 
-A pause opened seconds ago can be missed: GitHub's label search lags.
+A pause opened seconds ago can be missed, and one closed seconds ago can
+still stop a landing, which a later pass makes: GitHub's label search lags.
 `batch.py land` meets it only after it posts its gate lines, and may have
 pushed a base update: leave both. That update gets its delta review, and the
 pass after the pause starts again at `batch.py merge`.

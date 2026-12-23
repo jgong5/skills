@@ -292,11 +292,10 @@ the background, in a slot (Gate slots), across passes.
    When none is, do neither: a later pass asks again.
 2. **Land.** Close each spike in scope whose turn is `land` with `land.py`.
    For every other PR in scope whose turn is `land`, run
-   `batch.py gate <pr>`, one call at a time since each fetches into the same
-   ref. Its `why` is null when a full pass covers the PR. Land the covered
-   PRs through `batch.py` as one batch, a stacked one only with every PR
-   below it. `land.md` (Land it) says which PRs wait for part 4 and which go
-   back.
+   `batch.py gate <pr>`. Its `why` is null when a full pass covers the PR.
+   Land the covered PRs through `batch.py` as one batch, a stacked one only
+   with every PR below it. `land.md` (Land it) says which PRs wait for part 4
+   and which go back.
 3. **Start the post-land gate**, when `<gate_post_land>` is set and a slot is
    free, also in a pass that landed nothing. Call `post_land.py start`, and
    run the gate on the sha it prints; when it refuses, a later pass tries
