@@ -18,7 +18,9 @@ first line opens with `Ruling:` or, for an AI ruling, `Ruling (auto):` -- so a
 ruling restarts the count; the last verdict and holds still read the whole
 thread. A REQUEST CHANGES that covers the head is the developer's turn until a
 later comment names that head: a round that answers it without a new commit,
-as a PR body rewrite can, is the reviewer's turn. Any
+as a PR body rewrite can, is the reviewer's turn. A comment whose first line
+opens with `Full gate` or `Narrowed gate` never counts as naming the head: a
+gate that ends after the review answers nothing. Any
 entry after the last verdict whose first line opens a Ruling, or with
 `Ruling on #N affects this:`, holds landing and makes a covered
 head the reviewer's turn, even under an APPROVE: the ruling may have changed the
@@ -47,8 +49,9 @@ cover the head; land.py does under --expect-tree.
 `Full gate passed @ <sha>`, else null; a
 `Narrowed gate` line is never a full pass. `targeted`, when the last verdict
 is APPROVE, is the command of the latest line opening
-``Targeted command: `<command>` `` in an entry before that verdict -- the
-text between the line's first and last backtick -- else null. Whether the
+``Targeted command: `<command>` `` in an entry before that verdict, else null.
+A line with anything but whitespace after the closing backtick, or a backtick
+in the command, is not read, so the one before it stays in force. Whether the
 APPROVE's sha still covers the change is batch.py's check, not this one.
 """
 
@@ -78,7 +81,7 @@ RULING = re.compile(RULED.pattern + r"|Ruling on #\d+ affects this:")
 BRIEF = re.compile(r"(?m)(?:^\s*|[.!?]\s+)Brief updated:")
 # A code span or fenced block: a backtick run up to the next run of the same length.
 FULL_PASS = re.compile(r"(?m)^Full gate passed @ ([0-9a-f]{7,40})\b")
-TARGETED = re.compile(r"(?m)^Targeted command: `(.*)`")
+TARGETED = re.compile(r"(?m)^Targeted command: `([^`\n]*)`\s*$")
 TRUSTED = ("OWNER", "MEMBER", "COLLABORATOR")
 CODE = re.compile(r"(?s)(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
 FIELDS = "number,state,body,headRefOid,headRefName,isCrossRepository,baseRefName,labels,comments,reviews,commits,closingIssuesReferences"
@@ -180,7 +183,8 @@ def state(number, repo=None, equivalent=None):
     last_verdict = entries.index(verdicts[-1]) if verdicts else -1
     since = entries[last_verdict + 1:]
     named = [i for i, (_, kind, _, line, _) in enumerate(since)
-             if kind == "comment" and any(head.startswith(s) for s in SHA.findall(line))]
+             if kind == "comment" and not line.startswith(("Full gate", "Narrowed gate"))
+             and any(head.startswith(s) for s in SHA.findall(line))]
     briefed = [i for i, e in enumerate(since) if BRIEF.search(CODE.sub("code", e[4]))]
     ruled_since = any(kind != "commit" and RULING.match(line) for _, kind, _, line, _ in since)
     if ruled_since:

@@ -106,6 +106,18 @@ def test_a_round_naming_a_request_changes_head_is_the_reviewers_turn_until_the_n
     assert pr_state.state(7)["turn"] == "developer"
 
 
+@pytest.mark.parametrize("gate", ["Full gate passed @ c0ffee1.", "Full gate failed @ c0ffee1: test_x.",
+                                  "Narrowed gate passed @ c0ffee1: full pass @ 1111111, ran `x`.",
+                                  "Narrowed gate failed @ c0ffee1: full pass @ 1111111, ran `x`."])
+def test_a_gate_line_naming_the_head_does_not_answer_a_request_changes_and_a_round_does(fake_gh, gate):
+    rc = comment("2026-01-02T00:00:00Z", "REQUEST CHANGES @ c0ffee1: 1 blocking.", "rev")
+    line = comment("2026-01-03T00:00:00Z", gate)
+    fake_gh.pr = make_pr([rc, line])
+    assert pr_state.state(7)["turn"] == "developer"
+    fake_gh.pr = make_pr([rc, line, comment("2026-01-04T00:00:00Z", f"Round 2 pushed c0ffee1.\n{gate}")])
+    assert pr_state.state(7)["turn"] == "reviewer"
+
+
 def test_a_review_body_counts_and_approved_is_not_approve(fake_gh):
     fake_gh.pr = make_pr(
         [comment("2026-01-03T00:00:00Z", "APPROVED by the team lead, see below", "x")],
@@ -462,10 +474,20 @@ def test_base_update_the_latest_targeted_command_before_the_approve_wins(fake_gh
     fake_gh.pr = make_pr([
         said("2026-01-02T00:00:00Z", "Round 1 pushed 1111111.\nTargeted command: `pytest tests/a`"),
         said("2026-01-03T00:00:00Z", "Round 2 pushed c0ffee1.\n\nTargeted command: "
-             "`COMPASS_CHANGED_FILES='a b' sh gate.sh` (adds `b`)"),
+             "`COMPASS_CHANGED_FILES='a b' sh gate.sh`"),
         TRUSTED_APPROVE,
         said("2026-01-10T00:00:00Z", "Targeted command: `pytest tests/c`")])
-    assert pr_state.state(7)["targeted"] == "COMPASS_CHANGED_FILES='a b' sh gate.sh` (adds `b"
+    assert pr_state.state(7)["targeted"] == "COMPASS_CHANGED_FILES='a b' sh gate.sh"
+
+
+@pytest.mark.parametrize("tail, read", [
+    (" (adds b)", False), (" (adds `b`)", False), (" `b`", False), ("  ", True), ("\r", True), (" \r\nmore", True)])
+def test_a_targeted_command_with_trailing_text_leaves_the_earlier_one_in_force(fake_gh, tail, read):
+    fake_gh.pr = make_pr([
+        said("2026-01-02T00:00:00Z", "Round 1 pushed 1111111.\nTargeted command: `pytest tests/a`"),
+        said("2026-01-03T00:00:00Z", f"Round 2 pushed c0ffee1.\nTargeted command: `pytest tests/b`{tail}"),
+        TRUSTED_APPROVE])
+    assert pr_state.state(7)["targeted"] == ("pytest tests/b" if read else "pytest tests/a")
 
 
 def test_base_update_a_narrowed_gate_line_is_not_a_full_pass(fake_gh):
