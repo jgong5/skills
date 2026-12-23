@@ -313,7 +313,8 @@ A slot is a lock file in git's common directory, so all sessions of one
 checkout share `<gate_jobs>` of them. Each run of `<gate_task>` or
 `<gate_post_land>` in the short window takes one, a whole run that judges a
 red included; the short check inside the lock takes none. Give each gate a
-scratch directory of its own, `agent-team-gate-<name>`, for its tree
+scratch directory of its own, made with
+`mktemp -d <absolute scratch path>/agent-team-gate-XXXXXX`, for its tree
 (`git worktree add --detach`), its batch's record, and a gate file, which
 turns only the gate's own exit 75 into 1, since 75 means a busy slot:
 
@@ -349,10 +350,10 @@ exit $rc
 - **To ask whether a slot is free**, run the loop with `true` in place of
   `timeout` and what follows it: exit 0 is yes, 75 is no.
 
-Once a gate of yours is no longer under way, remove the tree you made for it,
-by its path: `git worktree remove --force <path>`, since a gate leaves files.
-Remove no other tree: one that `git worktree list` shows under another
-`agent-team-gate-<name>` may be a live session's.
+Once a gate of yours is no longer under way, remove the tree you made for it:
+`git worktree remove --force <absolute path>`. A gate leaves files, so git asks
+for `--force`; it matches a relative path by its ending, so `tree` can delete
+another session's. Remove no other tree: a live session may still use it.
 
 ### The quiet pass
 
@@ -380,7 +381,7 @@ each held item's ruler (`ruler.py`): "waits on me" when it is the current
 first` when it has none. In the short window every report also names each
 open issue in `<repo>` labeled `agent-team/stop-landing`, as pausing all
 landing, or `agent-team/high-priority`, with what it holds, in scope or not,
-and each gate tree not this run's (Gate slots), for a person to delete.
+and lists the `agent-team-gate-*` trees of other sessions, live or dead.
 
 **Done when** a quiet pass finds no open in-scope issue and gives the final
 report.
