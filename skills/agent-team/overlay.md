@@ -32,7 +32,7 @@ still in an unlanded PR (`--ref <remote>/<PR branch>`).
 | `design_entry` | yes | -- | The document developers and reviewers read first (design principles, or the README that indexes them). |
 | `remote` | no | the one remote whose URL points at `repo` | Name of that remote; set it only when zero or several match. |
 | `gate_targeted` | no | -- | The starting point of each PR's targeted command, the task gate in place of `gate_task` (`develop.md`, Pass the gates). It selects the tests the change itself reaches. A project with no selector script sets it to its plain test runner, keeping `gate_task`'s exclusions. Runs from a worktree's root; exit 0 is a pass. A regression it misses still meets the batch gate before landing. |
-| `gate_base_update` | no | -- | `true` or `false`, written unquoted: the parser keeps quotes, so `"true"` is a problem, as is `true` without `gate_targeted`. With `true`, a PR that already passed `gate_task` and is gated again only because its base moved runs its targeted command instead (`develop.md`, Pass the gates), and a batch of such PRs runs their targeted commands in place of `gate_task` (`land.md`, Land a batch); `batch.py gate` decides, falling back to `gate_task`, and every narrowed run is recorded on the PR. A regression only `gate_task` would catch in the merged tree can then land, so set `gate_post_land` beside it. Together with `landing_lock`, `true` turns the short window on (below). |
+| `gate_base_update` | no | -- | `true` or `false`, written unquoted: the parser keeps quotes, so `"true"` is a problem, as is `true` without `gate_targeted`. With `true`, a PR that already passed `gate_task` and is gated again only because its base moved runs its targeted command instead (`develop.md`, Pass the gates), and a batch of such PRs runs their targeted commands in place of `gate_task` (`land.md`, Land a batch); `batch.py gate` decides, falling back to `gate_task`, and every narrowed run is recorded on the PR. A regression only `gate_task` would catch in the merged tree can then land, so set `gate_post_land` beside it, except in the short window (below), where that key is optional and the next batch gate finds it. Together with `landing_lock`, `true` turns the short window on. |
 | `never_touch` | no | -- | Repositories agents never write to (comma-separated), typically the upstream. |
 | `gate_post_land` | no | -- | A gate run once on `integration_branch` after a `run` lands work, judged as a delta (`land.md`, After landing). It never holds a landing, so a change only it covers can land broken; slow tests and tests needing a scarce resource usually go here. A project that runs that gate on its own schedule (daily, say) leaves it unset. In the short window (below), it is optional too. Set, it runs on the landed tip and finds sooner what the targeted commands miss. Unset, nothing runs after a landing: each batch gate runs on the current tip, so it also tests what landed before it, and that is what such a project relies on. `gate_wave` is its deprecated alias: it still loads, with a warning, and setting both in one file is a problem. |
 | `new_tests_dir` | no | -- | Where a task's new tests go. |
@@ -62,8 +62,8 @@ gate runs while the landing lock is held:
   `gate_targeted` then says how those tests run, not which.
 - After a landing, `gate_post_land` runs on the tip when it is set.
 
-The branch can be red until one of those gates finds a regression that the
-targeted commands missed.
+A regression the targeted commands miss lands. A later run of `gate_task` or
+`gate_post_land` finds it, and the branch stays red until its fix lands.
 
 ## Drafting a missing or broken overlay
 
