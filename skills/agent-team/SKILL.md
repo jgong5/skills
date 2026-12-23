@@ -49,9 +49,10 @@ already started.
    same `--ref` to every `land.py`, `batch.py` and `post_land.py` call
    (`land.md`), and reread both lines every pass, so the run switches when
    #P lands. Exit 0 prints the resolved keys as JSON, and any warning, such
-   as a deprecated key, on stderr: pass each warning to the owner in your first report. Exit 1
-   prints every problem: in `plan` and `run`, read `overlay.md` and draft
-   the overlay with the owner, and go no further until it loads clean;
+   as a deprecated key, on stderr: pass each warning to the owner in your
+   first report. Exit 1 prints every problem: in `plan` and `run`, read
+   `overlay.md` and draft the overlay with the owner, and go no further
+   until it loads clean;
    `status` continues on whatever resolved; `verdict`, `advise` and
    `triage` stop (`verdict.md`, `advise.md`, `triage.md`).
 2. Read `rules.md`, the overlay body, and then the body of
@@ -119,8 +120,8 @@ Resolve it again every pass, so an issue that gains a named label joins.
   `land.md`, Red branch) is in the scope of the run that found it: with
   `Part of #U` in an umbrella's run, and `<task_label>` when set. In a run
   with any other argument it joins that argument: its body has the line
-  ``Found by: `/agent-team run <argument>` ``, the argument verbatim, and
-  every pass of a run with that argument looks for the line in the open
+  ``Found by: `/agent-team run <argument>` ``, the argument verbatim in
+  whatever language, and every pass of a run with that argument looks for the line in the open
   issues with that label. So the same `run`, fired by the check or typed
   after a session ends, finds the issue again.
 - **A run lands only PRs in its scope.** A batch gate may also hold an
