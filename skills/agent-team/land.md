@@ -34,6 +34,8 @@ lands.
 
 ## Land one PR
 
+In the short window (Short window), only a spike lands this way.
+
 Write the squash commit message to a scratch file: what the task does, from
 the PR body, in `<publish_language>`. Then, from the main worktree:
 
@@ -84,8 +86,10 @@ with a handoff that names the result, the PR and that head sha.
 
 Every landing moves the tip, so the next approved PR's tree check fails even
 when nothing conflicts. Two green PRs can still merge red, so the combined
-tree must be gated, but once, not once per PR. From the main worktree, with
-the PRs in landing order (bottom-first through each stack):
+tree must be gated, but once, not once per PR. In the short window, Short
+window replaces step 2, the fallback to `<gate_task>` in step 1 and what
+follows a conflict. From the main worktree, with the PRs in landing order
+(bottom-first through each stack):
 
 1. `python3 <skill-dir>/batch.py merge <pr>... --record <file>
    [--lock <sha>] [--ref <ref>]` merges each approved head onto the tip as
@@ -174,7 +178,8 @@ does not apply.
 - **The window.** `land.py` alone holds the lock from just before its tree
   check to its exit; a spike close takes none, since it lands nothing. A
   batch's window opens at its first `batch.py merge` and runs through the
-  gate and any red-batch merges to `batch.py land`'s exit. A failure exit
+  gate and any red-batch merges to `batch.py land`'s exit; in the short
+  window it may close sooner (Judge a red). A failure exit
   of `batch.py merge` releases a lock it took and keeps one given
   `--lock`.
 - **Reuse by sha.** Inside a window, every `batch.py merge` and `land.py`
@@ -204,6 +209,178 @@ Takeover and both forms of `unlock` act only on a landing lock, a
 parentless commit whose subject opens `landing lock:`; anything else at that
 branch is exit 2, naming it.
 
+## Short window
+
+On when the overlay sets both `landing_lock` and `gate_base_update: true`;
+with either unset, skip this section and Red branch. One `<gate_task>` run
+covers a batch of approved PRs before any of them meets the lock, so the lock
+is held only for the merge and the PRs' targeted commands. Everything but a
+spike lands through `batch.py`: `land.py <pr>` on its own exits 3.
+
+`SKILL.md` (One pass, step 2) says which PRs to gate, when, and in which gate
+slot. Below, `R` is a batch's record file, and `R.tip`, `R.commit` and
+`R.lock` are its fields. Every gate runs in a detached scratch worktree of the
+commit it gates.
+
+### Gate a batch
+
+1. `python3 <skill-dir>/batch.py merge --full <pr>... --record R [--ref
+   <ref>]`, with a red branch's fixes first, each after the PRs below it in
+   its stack. It merges as in Land a batch, but takes no lock and goes on
+   while landing is paused. Give each gate a record file of its own: step 3
+   posts whatever batch the file holds by then.
+2. Run `<gate_task>` on the commit it prints.
+3. Green: `batch.py passed --record R` posts `Full gate passed @ <sha> in
+   batch <commit>.` on each open PR, another owner's included, which can
+   then take the window; land only those in your scope (`SKILL.md`, Scope).
+   Exit 2 means `<gate_task>` changed since the merge: start again at step 1.
+   Red: Judge a red.
+
+### Land it
+
+1. `batch.py merge <pr>... --record R`, with a new record file, takes the
+   lock and refuses each PR that no full pass covers.
+2. The short check: run each distinct `targeted` that `pr_state.py` prints
+   for R's PRs on `R.commit`, each by itself. R's `gate` joins them with
+   `&&`, where a red one skips the rest.
+3. Green: `batch.py land`, as in Land a batch. Red: Judge a red. Exit 2 from
+   `land` can mean R came from `merge --full`, which never lands.
+
+What either merge refuses, with no record written:
+
+- **Exit 3, `hold:` or `#<pr>: <why>`.** Merge again without each PR it
+  names and those stacked on it. A `why` then decides what its PR needs:
+  - `no full pass`, `own change ... differs from full pass` or `full pass
+    ... conflicts with the tip`: the next batch gate.
+  - `no targeted command an APPROVE covers` or `targeted command ...
+    contains gate_task`: post `REQUEST CHANGES @ <head>: 1 blocking.`,
+    asking for a `Targeted command:` line that names the PR's own tests.
+- **Exit 3, `landing paused by #I`.** Red branch, The pause.
+- **Exit 4, a conflict.** Run `batch.py gate <pr>`. If that exits 4 too, the
+  PR conflicts with the tip: post `REQUEST CHANGES @ <head>: 1 blocking.`,
+  asking for the tip to be merged in. If it exits 0, the PR conflicts with
+  one below it: leave it, and those stacked on it, out of this batch. An exit
+  4 that says `fetch failed` is no conflict: run the command again.
+- **Exit 6.** Landing lock, Refused.
+
+A refusal releases a lock the merge took. It keeps one you passed with
+`--lock`: unless you merge again with it, `batch.py unlock <sha>`.
+
+### Judge a red
+
+A red is a flake, the batch's or the branch's, and only the branch's leaves
+the batch covered. Post no pass before every red is judged: a session that
+ends first then leaves none, and a later pass gates again and meets the same
+red.
+
+What the reds are, and how to read one at a commit:
+
+- **The gate ran to its end**, the commands after a failed one included: each
+  failing test is a red. Run it alone.
+- **It stopped early** (a collection error, a timeout, an `&&` list, `-x`):
+  the one red is the command, whatever tests it named. Run it whole; it is
+  red where it stops early again.
+- **A test or file that does not exist at the commit is green there.** Leave
+  it out before any run, a whole one too: `pytest` given a missing file runs
+  nothing. A command left with no test is green without a run: `pytest` with
+  no path runs everything.
+
+A whole run on `R.commit` is the next gate of it: once it ends, judge its own
+reds. A whole run of `<gate_task>` takes a gate slot.
+
+After a short check, the command is the targeted command that was red, and
+the lock is held only while tests run alone. Before any whole run, and before
+narrowing, run `batch.py failed --record R`, then `batch.py unlock <R.lock>`.
+`batch.py land` takes the lock afresh, and exits 4 if the tip moved: merge
+again.
+
+1. **Read each red on `R.commit`.** Green is a flake: file a finding issue.
+   When every other red is a test of the branch's (step 3), run the gate on
+   `R.commit` again and judge that run. A test red in it but green alone is
+   now read by running the command whole, and is red where it fails there.
+2. **A red that an open issue names is the batch's when a PR in R fixes that
+   issue**: the fix does not work, or another PR breaks the same test.
+3. **Read every other red on `R.tip`.** Green is the batch's. Red is the
+   branch's: find or file its issue (Red branch).
+4. **Act on the whole set.**
+   - Every red is a test of the branch's: run `batch.py except --record R
+     --issue <n> <test>...` once per issue, naming the red tests it is for.
+     Then `batch.py passed` after a full gate, or `batch.py land` after a
+     short check; the line it posts names them.
+   - A command is the branch's: nothing is covered, since what it never ran
+     is unknown. The PRs that run it leave the batch; for `<gate_task>`, that
+     is all of them.
+   - A red is the batch's: narrow it to its PR, below, which leaves.
+
+   After either of the last two, the PRs left are a new batch: Gate a batch
+   after a full gate, Land it after a short check.
+
+**Narrowing.** `git rev-list --first-parent --reverse <R.tip>..<R.commit>`
+lists one commit per PR, in R's order. Read each red of the batch's on them,
+oldest first, starting at the fixing PR's commit for a red of step 2. The
+first red commit's PR gets `REQUEST CHANGES @ <its sha in R>: 1 blocking.`,
+naming the red tests, or the command and where it stopped, and the PRs below
+it in R. It leaves with those stacked on it. Red on none is a flake after
+all: step 1.
+
+## Red branch
+
+Short window only. The branch stays red until a fix lands, and landing goes on
+meanwhile.
+
+### The post-land gate
+
+Only with `<gate_post_land>` set. Its state is the commit status
+`agent-team/post-land`, which every run on every machine reads. `SKILL.md`
+(One pass, step 2) says when to start one.
+
+1. `python3 <skill-dir>/post_land.py start [--ref <ref>]` posts `pending` on
+   the tip and prints its sha, T. On exit 3 (no `<gate_post_land>`, or the tip
+   has a result), 4 (the fetch failed) or 6 (another run's gate is under way)
+   run no gate: a later pass tries again. Call `renew` and `finish` only with
+   a sha `start` printed: neither checks it.
+2. Run `<gate_post_land>` on T. Green: `post_land.py finish <T> success`.
+3. Red: read each red (Judge a red) again at T, and `post_land.py renew <T>`
+   before each whole run, so that no run takes the gate for a dead one. Green
+   is a flake: file a finding issue. Read the others on the current tip:
+   green is already repaired, so drop it; red gets its issue, below.
+4. Last, once every red has its outcome: `post_land.py finish <T> failure`.
+   Posted sooner, it would stop `start` at T with a red nobody judged.
+
+### The issue
+
+A red of the branch's that an open issue names gets no second one. The rest
+get one issue labeled `agent-team/high-priority`:
+
+- It names the red tests, or the command that stopped, and the commit.
+- Its brief is complete (`plan.md`, step 3), so it can be claimed at once.
+  Its file set is the files of those tests, or of what the command stopped
+  on, and, when `post_land.py last-green` prints a commit, those of the PRs
+  landed since.
+- It stays in this run's scope (`SKILL.md`, Scope), never the backlog: it
+  carries `Part of #U` in an umbrella's run, and `<task_label>` when set.
+
+While an open issue names a command, a PR joins a batch that runs that
+command only when the batch holds the issue's approved fix, whoever owns the
+fix, and even when the fix has a full pass. So one that names `<gate_task>`
+holds every batch gate, one that names a targeted command holds only the PRs
+that run it, and one that names `<gate_post_land>` holds nothing. Every
+report names it.
+
+### The pause
+
+A person pauses landing by opening an issue labeled
+`agent-team/stop-landing`, and resumes it by closing that issue. No run opens
+or closes one. While it is open, `batch.py merge`, `batch.py land` and
+`land.py` exit 3 with `landing paused by #I`: land nothing more this pass and
+name #I in the report. Gates, `merge --full`, `passed`, reviews, development
+and closing a spike go on.
+
+GitHub's label search lags by seconds, so a landing can miss a pause opened
+just now. `batch.py land` meets the pause only after it posts its gate lines,
+and may have pushed a base update: leave both. That update gets its delta
+review, and the pass after the pause starts again at `batch.py merge`.
+
 ## After landing
 
 - Fast-forward the main worktree's local `<integration_branch>`, which
@@ -221,9 +398,10 @@ branch is exit 2, naming it.
   owner accepts it (`accept.md`).
 - An issue that depended on this one may now be claimable; the next `run`
   pass picks it up.
-- When a `run` invocation (`SKILL.md`, The quiet pass) has landed anything
-  and `<gate_post_land>` is set, run it once on the new tip before each
-  quiet-pass report. It is judged as a delta: if it is
+- In the short window, Red branch says how `<gate_post_land>` runs, in place
+  of this item. When a `run` invocation (`SKILL.md`, The quiet pass) has
+  landed anything and `<gate_post_land>` is set, run it once on the new tip
+  before each quiet-pass report. It is judged as a delta: if it is
   red, run it on the tip from before this run's first landing, and file
   each failure that is new as a finding issue. A project that runs its
   post-land gate on its own schedule (daily, say) leaves `gate_post_land`
@@ -247,7 +425,8 @@ independent tasks do not stack. Linking the chain with `gh stack` (the
   every open PR based on another open PR's branch sits in one stack, fork
   arms and chains holding another session's PR excepted
   (`gh api "repos/<repo>/stacks?pull_request=<n>"`).
-- Land a stack one PR at a time with `land.py`, never with `gh stack merge`:
+- Land a stack one PR at a time with `land.py` (in the short window, through
+  `batch.py`), never with `gh stack merge`:
   it takes no message and force-pushes the child after landing. Never run
   `gh stack rebase`, `sync`, `push` or `submit` either; each rebases or
   force-pushes (`rules.md`, Branches).
