@@ -42,7 +42,8 @@ and an issue it delivers has a trusted comment whose first line is
 `Claimed: branch <its head branch>.`, or else when an open
 `agent-team/auto` issue's body has an `Overlay: <ref> (#<this PR>)` line.
 `agent-team/backlog` on the PR itself holds every turn as well; on an issue
-the PR delivers it holds nothing.
+the PR delivers it holds nothing. A draft PR holds landing only, as
+`agent-team/hold-landing` does: GitHub refuses to merge a draft.
 A caller may pass `equivalent(sha, head)` to let an APPROVE at another sha
 cover the head; land.py does under --expect-tree.
 `full_pass` is the sha of the latest line, at any line start, opening
@@ -66,6 +67,7 @@ import subprocess
 # review go on.
 LABEL = ("agent-team/need-human", "need human", "agent-team/ruling")
 HOLD = ("agent-team/hold-landing", "hold landing")
+DRAFT = "PR is a draft"  # holds landing only, like HOLD
 # Like LABEL, but read on the PR only: a native PR may fix a backlog issue in passing.
 BACKLOG = "agent-team/backlog"
 FOREIGN = "not agent-team's:"
@@ -84,7 +86,7 @@ FULL_PASS = re.compile(r"(?m)^Full gate passed @ ([0-9a-f]{7,40})\b")
 TARGETED = re.compile(r"(?m)^Targeted command: `([^`\n]*)`\s*$")
 TRUSTED = ("OWNER", "MEMBER", "COLLABORATOR")
 CODE = re.compile(r"(?s)(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
-FIELDS = "number,state,body,headRefOid,headRefName,isCrossRepository,baseRefName,labels,comments,reviews,commits,closingIssuesReferences"
+FIELDS = "number,state,body,headRefOid,headRefName,isCrossRepository,baseRefName,labels,comments,reviews,commits,closingIssuesReferences,isDraft"
 
 
 def gh(args, check=True):
@@ -132,6 +134,8 @@ def state(number, repo=None, equivalent=None):
     holds = []
     if pr["state"] != "OPEN":
         holds.append(f"PR is {pr['state']}")
+    if pr.get("isDraft"):
+        holds.append(DRAFT)
     holds += [f"{name} on the PR" for name in LABEL + HOLD + (BACKLOG,)
               if name in {l["name"] for l in pr["labels"]}]
     issues = {i["number"] for i in pr["closingIssuesReferences"]}
@@ -198,7 +202,7 @@ def state(number, repo=None, equivalent=None):
     elif briefed and briefed[-1] > max(named, default=-1):
         turn = "developer"
     elif covers and verdict["verdict"] == "APPROVE" and not (ruled_since or briefed):
-        turn = "held" if any(h.startswith(HOLD) for h in holds) else "land"
+        turn = "held" if any(h.startswith(HOLD + (DRAFT,)) for h in holds) else "land"
     elif covers:
         turn = "reviewer" if ruled_since or briefed or named else "developer"
     else:

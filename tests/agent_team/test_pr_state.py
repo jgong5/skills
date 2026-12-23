@@ -170,6 +170,16 @@ def test_either_name_of_the_hold_landing_label_holds_only_the_land_turn(fake_gh,
     assert s["turn"] == "reviewer" and f"{label} on the PR" in s["holds"]
 
 
+def test_a_draft_holds_only_the_land_turn(fake_gh):
+    fake_gh.pr = make_pr([comment("2026-01-02T00:00:00Z", "APPROVE @ c0ffee1.", "rev")])
+    fake_gh.pr["isDraft"] = True
+    s = pr_state.state(7)
+    assert s["turn"] == "held" and s["holds"] == ["PR is a draft"]
+    fake_gh.pr = make_pr([ROUND])
+    fake_gh.pr["isDraft"] = True
+    assert pr_state.state(7)["turn"] == "reviewer"
+
+
 def test_an_issue_named_by_a_delivering_verb_in_the_body_holds_it_too(fake_gh):
     # Into a non-default branch GitHub records no closing reference at all.
     fake_gh.pr = make_pr([comment("2026-01-02T00:00:00Z", "APPROVE @ c0ffee1.", "rev")],
