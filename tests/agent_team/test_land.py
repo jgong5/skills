@@ -662,6 +662,41 @@ def test_a_take_that_read_no_lock_is_refused_by_its_lease_when_another_clone_hol
     assert lock_at(repo) == theirs and fake_gh.puts() == []
 
 
+@pytest.mark.parametrize("changes, code, says", [
+    (1, 6, "landing lock lock ({new}) is held by {holder} landing #9 since "),
+    (99, 4, "fetch failed: ")], ids=["once", "at every try"])
+def test_a_lock_that_changes_hands_between_the_fetch_and_the_ls_remote_is_fetched_again(
+        repo, other, monkeypatch, capsys, changes, code, says):
+    locks = [elsewhere(other, land.lock_take, KEYS, [5])[0]]
+    real, calls = land.git, []
+
+    def racing(*args):
+        calls.append(args[0])
+        if calls.count("fetch") <= changes:
+            monkeypatch.setattr(land, "git", real)  # the other run's own calls meet no race
+            if args[0] == "fetch":
+                assert elsewhere(other, land.lock_release, KEYS, locks[-1])
+            if args[0] == "ls-remote":
+                locks.append(elsewhere(other, land.lock_take, KEYS, [9])[0])
+            monkeypatch.setattr(land, "git", racing)
+        return real(*args)
+
+    monkeypatch.setattr(land, "git", racing)
+    with pytest.raises(SystemExit) as e:
+        land.lock_take(KEYS, [7])
+    assert e.value.code == code
+    holder = f"{getpass.getuser()}@{socket.gethostname()}:{other.resolve()}"
+    assert says.format(new=locks[-1][:12], holder=holder) in capsys.readouterr().out
+    assert lock_at(repo) == locks[-1] and "push" not in calls
+
+
+def test_a_lock_on_a_remote_that_cannot_be_read_exits_4(repo, other, monkeypatch, capsys):
+    repo.remote.rename(repo.remote.with_name("gone.git"))
+    with pytest.raises(SystemExit) as e:
+        land.lock_take(KEYS, [7])
+    assert e.value.code == 4 and capsys.readouterr().out.startswith("fetch failed: ")
+
+
 SHORT_OVERLAY = LOCK_OVERLAY.replace(
     "gate_task: true\n", "gate_task: true\ngate_targeted: pytest\ngate_base_update: true\n")
 ONE_KEY_UNSET = [SHORT_OVERLAY.replace("landing_lock: lock\n", ""),
