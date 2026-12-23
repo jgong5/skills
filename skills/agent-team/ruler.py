@@ -11,11 +11,13 @@ alone, and a PR delivering several exits 2 naming them.
 A request line is the first line of a member's body, comment or review
 holding `Needs owner ruling:` or `Needs ruling from @<login>:` as a sentence:
 at the line's start or after `.`, `!` or `?` and whitespace, outside a code
-span. A body counts at its creation time, so any later comment request wins,
-and only its first line is read: a request further down, as in `<details>`,
-is history. When the latest one names a login, that login rules (source
-`request`); otherwise the issue's, or the lone PR's, single assignee does
-(`assignee`), and with none or several the ruler is null (`unassigned`,
+span. It counts only when its author's association is OWNER, MEMBER or
+COLLABORATOR, since anyone can open an issue or comment on a public
+repository. A body counts at its creation time, so any later comment request
+wins, and only its first line is read: a request further down, as in
+`<details>`, is history. When the latest one names a login, that login rules
+(source `request`); otherwise the issue's, or the lone PR's, single assignee
+does (`assignee`), and with none or several the ruler is null (`unassigned`,
 `multiple-assignees`). `Ruling on #N affects this:` is a notice, not a request.
 
 Prints JSON: item, ruler, source, assignees, and request, the URL of the
@@ -27,7 +29,7 @@ import json
 import re
 import sys
 
-from pr_state import CODE, DELIVERS, first_line, gh
+from pr_state import CODE, DELIVERS, TRUSTED, first_line, gh, trusted
 
 REQUEST = re.compile(r"(?:^|[.!?]\s+)Needs (?:owner ruling|ruling from @([\w-]+)):")
 TITLE_REF = re.compile(r"#(\d+)\b")
@@ -38,13 +40,23 @@ def delivered(pr):
     return {int(n) for n in TITLE_REF.findall(pr["title"]) + DELIVERS.findall(pr.get("body") or "")}
 
 
+def asks(body):
+    """The request line's match on the body's first line, or None."""
+    return REQUEST.search(CODE.sub("code", first_line(body)))
+
+
 def entries(threads, prs, repo):
-    """(time, url, first line) for every body and comment in `threads` and submitted review on `prs`."""
-    out = [(c["createdAt"], c["url"], first_line(c["body"])) for t in threads for c in [t, *t["comments"]]]
+    """(time, url, body) by trusted authors: comments in `threads`, submitted reviews on `prs`, bodies that ask."""
+    api = f"repos/{repo or '{owner}/{repo}'}"
+    out = [(c["createdAt"], c["url"], c["body"]) for t in threads for c in trusted(t["comments"])]
+    # gh's --json names no association for a body, so one that asks costs a REST read.
+    out += [(t["createdAt"], t["url"], t["body"]) for t in threads if asks(t["body"])
+            and json.loads(gh(["api", f"{api}/issues/{t['number']}"]))["author_association"] in TRUSTED]
     for pr in prs:
         # Reads the first 100 reviews per PR; a longer review list needs --paginate.
-        reviews = json.loads(gh(["api", f"repos/{repo or '{owner}/{repo}'}/pulls/{pr['number']}/reviews?per_page=100"]))
-        out += [(r["submitted_at"], r["html_url"], first_line(r["body"])) for r in reviews if r.get("submitted_at")]
+        reviews = json.loads(gh(["api", f"{api}/pulls/{pr['number']}/reviews?per_page=100"]))
+        out += [(r["submitted_at"], r["html_url"], r["body"]) for r in reviews
+                if r.get("submitted_at") and r["author_association"] in TRUSTED]
     return sorted(out)
 
 
@@ -65,7 +77,7 @@ def ruler(n, repo=None):
                                   "--json", "number,title,body,url,createdAt,comments", *r]))
         prs = [p for p in open_prs if item["number"] in delivered(p)]
         threads = [item, *prs]
-    requests = [(url, m) for _, url, line in entries(threads, prs, repo) if (m := REQUEST.search(CODE.sub("code", line)))]
+    requests = [(url, m) for _, url, body in entries(threads, prs, repo) if (m := asks(body))]
     assignees = [a["login"] for a in item["assignees"]]
     request = requests[-1][0] if requests else None
     if requests and requests[-1][1].group(1):
