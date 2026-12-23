@@ -2,7 +2,7 @@
 """Land one approved PR onto the integration branch, squashed.
 
 Usage: land.py PR --message-file FILE [--expect-tree TREE [--merge-base SHA]] [--lock SHA]
-                 [--ref REV]
+                 [--ref REV] [--revert SHA]
 
 Run from inside the repository. In order: refuse on any hold pr_state.py
 reports; refuse a PR not based on the integration branch (land the one below
@@ -31,8 +31,14 @@ spike close and before the lock, nothing lands while an issue labeled
 `agent-team/stop-landing` is open, and a PR without --expect-tree is refused,
 since only batch.py checks that its full gate passed.
 
-Exit 0 merged (or a spike closed), 2 overlay problem or a lock branch that is
-no landing lock, 3 hold, landing paused or a lone PR in the short window, 4
+--revert SHA lands a revert PR, which has no review and no claim: in place of
+pr_state.py's holds, the PR must be open, its head must be SHA, the full sha of
+the revert commit that was tested, and no hold label may be on it. An open
+`agent-team/stop-landing` issue does not stop it. All else is as for any
+landing. It needs --expect-tree and the short window.
+
+Exit 0 merged (or a spike closed), 2 overlay problem, a lock branch that is
+no landing lock, or --revert without what it needs, 3 hold, landing paused or a lone PR in the short window, 4
 tree differs or conflicts, 5 merge failed, 6 the lock is held by another run.
 """
 
@@ -84,6 +90,22 @@ def stop_if_paused(keys):
                                      "--state", "open", "--json", "number", "--limit", "1"]))
     if paused:
         stop(3, f"landing paused by #{paused[0]['number']}")
+
+
+def revert_state(number, repo, sha):
+    """pr_state.state's holds, base and head for a revert PR, whose tested commit `sha`
+    stands in for the verdict and the claim."""
+    pr = json.loads(pr_state.gh(["pr", "view", str(number), "-R", repo,
+                                 "--json", "state,headRefOid,baseRefName,labels"]))
+    holds = []
+    if pr["state"] != "OPEN":
+        holds.append(f"PR is {pr['state']}")
+    if pr["headRefOid"] != sha:
+        holds.append(f"head is {pr['headRefOid'][:12]}, not the revert commit {sha[:12]}")
+    labels = {l["name"] for l in pr["labels"]}
+    holds += [f"{name} on the PR" for name in pr_state.LABEL + pr_state.HOLD + (pr_state.BACKLOG,)
+              if name in labels]
+    return {"holds": holds, "base": pr["baseRefName"], "head": pr["headRefOid"]}
 
 
 def fetch_tip(remote, branch, number):
@@ -227,11 +249,14 @@ def main(argv=None):
     ap.add_argument("--expect-tree")
     ap.add_argument("--lock", help="the landing lock sha this run already holds")
     ap.add_argument("--ref", help="read the overlay as committed at REV (overlay.py --ref)")
+    ap.add_argument("--revert", metavar="SHA", help="land a revert PR whose tested commit is SHA")
     a = ap.parse_args(argv)
 
     keys, _, problems = overlay.load(ref=a.ref)
     if problems:
         stop(2, "\n".join(problems))
+    if a.revert and not (a.expect_tree and short_window(keys)):
+        stop(2, "--revert needs --expect-tree, and landing_lock and gate_base_update: true in the overlay")
     tip = lambda: fetch_tip(keys["remote"], keys["integration_branch"], a.pr)
     tree = lambda rev: git("rev-parse", f"{rev}^{{tree}}")[1]
 
@@ -246,7 +271,10 @@ def main(argv=None):
         return not tree_check(at, sha, a.merge_base, a.expect_tree) and not tree_check(
             at, head, expect=a.expect_tree)
 
-    s = pr_state.state(a.pr, keys["repo"], equivalent=a.expect_tree and same)
+    if a.revert:
+        s = revert_state(a.pr, keys["repo"], a.revert)
+    else:
+        s = pr_state.state(a.pr, keys["repo"], equivalent=a.expect_tree and same)
     if s["holds"]:
         stop(3, "hold: " + "; ".join(s["holds"]))
     if s["base"] != keys["integration_branch"]:
@@ -257,7 +285,8 @@ def main(argv=None):
     if SPIKE in labels:
         pr_state.gh(["pr", "close", str(a.pr), "-R", keys["repo"]])
         stop(0, json.dumps({"status": "closed", "head": s["head"]}, indent=1))
-    stop_if_paused(keys)
+    if not a.revert:
+        stop_if_paused(keys)
     if short_window(keys) and not a.expect_tree:
         stop(3, f"hold: in the short window #{a.pr} lands only through batch.py: "
                 "batch.py merge, then batch.py land")

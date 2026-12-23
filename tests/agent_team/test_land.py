@@ -724,3 +724,74 @@ def test_a_spike_closes_without_an_expected_tree(repo, short, monkeypatch, pause
     assert run(monkeypatch) == 0
     assert [c[:3] for c in short.calls if c[:2] == ["pr", "close"]] == [["pr", "close", "7"]]
     assert short.puts() == [] and lock_at(repo) is None
+
+
+@pytest.fixture
+def unreviewed(short, monkeypatch):
+    """#7 as GitHub reports it to the real pr_state.state: no verdict, no issue it delivers; #9 pauses landing."""
+    monkeypatch.setattr(pr_state, "state", REAL_STATE)
+    short.paused = [9]
+    pr = {"number": 7, "state": "OPEN", "body": "", "baseRefName": "dev", "labels": [],
+          "headRefName": "revert-5-abc", "isCrossRepository": False, "headRefOid": short.head,
+          "reviews": [], "comments": [], "closingIssuesReferences": [], "title": "Revert #5: Add it",
+          "commits": [{"committedDate": "2026-01-03T00:00:00Z", "oid": short.head}]}
+    gh = pr_state.gh
+    monkeypatch.setattr(pr_state, "gh", lambda args, check=True: json.dumps(pr) if args[:2] == [
+        "pr", "view"] else gh(args, check))
+    return pr
+
+
+def test_a_revert_lands_unreviewed_through_a_pause_that_stops_an_approved_pr(
+        repo, short, unreviewed, monkeypatch, capsys):
+    gated = ("--expect-tree", short.head + "^{tree}")
+    released = spy_release(monkeypatch)
+    assert run(monkeypatch, *gated) == 3
+    assert "no verdict yet" in capsys.readouterr().out
+    approved = {"createdAt": "2026-01-04T00:00:00Z", "author": {"login": "rev"},
+                "authorAssociation": "OWNER", "body": f"APPROVE @ {short.head[:7]}."}
+    unreviewed.update(body="Closes #7", headRefName="task-7", comments=[approved])
+    assert run(monkeypatch, *gated) == 3
+    assert "landing paused by #9" in capsys.readouterr().out
+    assert short.puts() == [] and released == []
+
+    unreviewed.update(body="", headRefName="revert-5-abc", comments=[])
+    assert run(monkeypatch, *gated, "--revert", short.head) == 0
+    (put,) = short.puts()
+    assert f"sha={short.head}" in put and "commit_title=Revert #5: Add it (#7)" in put
+    assert [ok for _, ok in released] == [True] and lock_at(repo) is None
+
+
+@pytest.mark.parametrize("change, why", [
+    ({"state": "CLOSED"}, "PR is CLOSED"),
+    ({"headRefOid": "f" * 40}, "head is ffffffffffff, not the revert commit"),
+    ({"baseRefName": "task-3"}, "based on task-3"),
+    *[({"labels": [{"name": name}]}, f"{name} on the PR") for name in (
+        "agent-team/need-human", "agent-team/ruling", "agent-team/hold-landing", "agent-team/backlog")],
+])
+def test_a_revert_is_held_unless_it_is_open_at_the_tested_commit_with_no_hold_label(
+        repo, short, unreviewed, monkeypatch, capsys, change, why):
+    unreviewed.update(change)
+    released = spy_release(monkeypatch)
+    assert run(monkeypatch, "--expect-tree", short.head + "^{tree}", "--revert", short.head) == 3
+    assert why in capsys.readouterr().out
+    assert short.puts() == [] and released == [] and lock_at(repo) is None
+
+
+def test_a_revert_onto_a_moved_tip_that_changes_the_tree_is_refused(
+        repo, short, unreviewed, monkeypatch):
+    repo.land_on_tip(("h", "other"))
+    released = spy_release(monkeypatch)
+    assert run(monkeypatch, "--expect-tree", short.head + "^{tree}", "--revert", short.head) == 4
+    assert short.puts() == [] and [ok for _, ok in released] == [True] and lock_at(repo) is None
+
+
+@pytest.mark.parametrize("overlay, gated", [
+    (SHORT_OVERLAY, False), *[(o, True) for o in ONE_KEY_UNSET]],
+    ids=["no expected tree", "no lock", "no base update"])
+def test_a_revert_without_an_expected_tree_or_the_short_window_exits_2(
+        repo, short, unreviewed, monkeypatch, capsys, overlay, gated):
+    (repo.work / ".claude" / "agent-team.md").write_text(overlay)
+    args = ["--expect-tree", short.head + "^{tree}"] if gated else []
+    assert run(monkeypatch, *args, "--revert", short.head) == 2
+    assert "--revert needs --expect-tree" in capsys.readouterr().out
+    assert short.calls == [] and lock_at(repo) is None
