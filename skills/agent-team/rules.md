@@ -48,10 +48,10 @@ away on landing and a file in the tree goes stale.
   Anything else -- a pre-existing defect, an improvement, out-of-scope
   work, work you cannot brief -- is filed with `agent-team/backlog` and no
   `Part of` line, and nobody claims it. The opener classifies and briefs;
-  the reviewer or the ruling agent re-checks both. A red branch's issue
-  (`agent-team/high-priority`; `land.md`, Red branch) is the exception: it
-  goes under the run's umbrella whatever it serves, never to the backlog,
-  where nobody would claim the fix.
+  the reviewer or the ruling agent re-checks both. In the short window
+  (`overlay.md`), a red branch's issue (`agent-team/high-priority`;
+  `land.md`, Red branch) is the exception: it goes under the run's umbrella
+  whatever it serves, never to the backlog, where nobody would claim the fix.
 - **Check delivery before claiming or briefing an issue.** Read its comments,
   not only its body, and look for an open PR that names it in its title or
   with a delivering verb (closes, fixes, resolves, addresses, implements).

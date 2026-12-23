@@ -116,12 +116,12 @@ Resolve it again every pass, so an issue that gains a named label joins.
 - **A dependency outside the scope is another session's work**: never
   claimed or advanced, but a task may stack on its PR (`land.md`,
   Stacking).
-- **A red branch's issue** (`agent-team/high-priority`; `land.md`, The
-  issue) joins the scope of the run that found it: `Part of #U` in an
-  umbrella's run, `<task_label>` when set. A run with an argument that names
-  no umbrella also writes ``Found by: `/agent-team run <argument>` `` in the
-  body, verbatim, and each pass looks for its own line in the open issues
-  with that label.
+- **A red branch's issue** (`agent-team/high-priority`, short window only;
+  `land.md`, The issue) joins the scope of the run that found it: `Part of
+  #U` in an umbrella's run, `<task_label>` when set. A run with an argument
+  that names no umbrella also writes ``Found by: `/agent-team run
+  <argument>` `` in the body, verbatim, and each pass looks for its own line
+  in the open issues with that label.
 - **A run lands only PRs in its scope.**
 
 ## status
@@ -234,10 +234,10 @@ only until its final report.
    advanced and holds a slot forever. Then, while fewer than `<max_tasks>`
    tasks are in flight, claim the next claimable issue (`develop.md`, Read
    and claim) and dispatch a developer for it. Claim before dispatching,
-   so a concurrent session cannot take the same issue. A red branch's issue
-   (Scope) is claimed before any other, and one that names `<gate_task>`
-   even with `<max_tasks>` in flight: the approved PRs that fill those slots
-   wait for its fix.
+   so a concurrent session cannot take the same issue. In the short window,
+   a red branch's issue (Scope) is claimed before any other, and one that
+   names `<gate_task>` even with `<max_tasks>` in flight: the approved PRs
+   that fill those slots wait for its fix.
 
    A task is **in flight** when its issue is in scope, in progress, and
    is not held. A PR under `agent-team/hold-landing` and a stacked child
@@ -269,13 +269,13 @@ finished agent's result is read. Ask in the report's text instead; the
 owner answers there or on GitHub, and the next pass reads either.
 
 Every pass ends by stopping its timer if it still runs (`TaskStop`). If
-agents of yours are still running, or a gate is under way (Land and gate),
-whatever the pass landed or dispatched, start a fresh timer, `sleep 900`
-through Bash `run_in_background`, and wait: the first agent or gate to
-finish or the timer's exit runs the next full pass. The timer wakes the run
-while its agents run, because a headless session's check may not fire then
-(The check). Whichever of check and timer woke the pass, the fresh timer
-restarts the 15 minutes and can hold a headless check.
+agents of yours are still running, or, in the short window, a gate of yours
+is under way (Land and gate), whatever the pass landed or dispatched, start
+a fresh timer, `sleep 900` through Bash `run_in_background`, and wait: the
+first of them to finish or the timer's exit runs the next full pass. The
+timer wakes the run while its agents run, because a headless session's
+check may not fire then (The check). Whichever of check and timer woke the
+pass, the fresh timer restarts the 15 minutes and can hold a headless check.
 
 ### Land and gate
 
@@ -285,12 +285,14 @@ the background, in a slot (Gate slots), across passes.
 
 1. **Take each gate that ended**: post a green one's pass, judge a red one.
    A gate is **under way** from its start until that is done and its outcome
-   is on GitHub. Then run again, on the same commit, each run that exit 75
-   turned away, a post-land gate after `post_land.py renew`; a new batch is
-   dropped instead, and part 4 builds it afresh.
-2. **Land.** Close each spike whose turn is `land` with `land.py`. For every
-   other PR whose turn is `land`, run `batch.py gate <pr>`, one call at a time
-   since each fetches into the same ref. Its `why` is null when a full pass
+   is on GitHub. A new batch that exit 75 turned away is dropped, and part 4
+   builds it afresh. For any other run it turned away, first ask whether a
+   slot is free (Gate slots). When one is, start the run again on the same
+   commit, before any new gate, a post-land gate after `post_land.py renew`.
+   When none is, do neither: a later pass asks again.
+2. **Land.** Close each spike in scope whose turn is `land` with `land.py`.
+   For every other PR in scope whose turn is `land`, run `batch.py gate
+   <pr>`, one call at a time since each fetches into the same ref. Its `why` is null when a full pass
    covers the PR. Land the covered PRs through `batch.py` as one batch, a
    stacked one only with every PR below it. `land.md` (Land it) says which
    PRs wait for part 4 and which go back.
@@ -301,8 +303,8 @@ the background, in a slot (Gate slots), across passes.
 4. **Start a batch gate**, when a slot is still free and no batch gate of
    yours is under way. It takes the PRs part 2 left for a full gate, a red
    branch's fix first, each with the PRs below it in its stack, whoever owns
-   them. Each must be at turn `land` and held by no open issue (`land.md`,
-   The issue).
+   them, all at turn `land`. An open issue can hold the batch unless it has
+   that issue's fix (`land.md`, The issue).
 
 ### Gate slots
 
@@ -341,9 +343,9 @@ Remove a gate's tree once the gate is no longer under way.
 ### The quiet pass
 
 A **quiet pass** lands nothing, dispatches nothing, and finds no agent of
-yours running and no gate under way. It ends the invocation: one
-`/agent-team run` prompt, typed by the owner or fired by a check, so the run
-stays stateless across checks.
+yours running and, in the short window, no gate of yours under way. It ends
+the invocation: one `/agent-team run` prompt, typed by the owner or fired by
+a check, so the run stays stateless across checks.
 
 1. If this invocation landed anything, run `<gate_post_land>` (`land.md`,
    After landing). Skip this in the short window: Land and gate starts it.
