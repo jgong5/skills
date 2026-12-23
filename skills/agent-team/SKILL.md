@@ -117,11 +117,11 @@ Resolve it again every pass, so an issue that gains a named label joins.
   claimed or advanced, but a task may stack on its PR (`land.md`,
   Stacking).
 - **A red branch's issue** (`agent-team/high-priority`, short window only;
-  `land.md`, The issue) joins the scope of the run that found it: `Part of
-  #U` in an umbrella's run, `<task_label>` when set. A run with an argument
-  that names no umbrella also writes ``Found by: `/agent-team run
-  <argument>` `` in the body, verbatim, and each pass looks for its own line
-  in the open issues with that label.
+  `land.md`, The issue) joins the scope of the run that found it:
+  `Part of #U` in an umbrella's run, `<task_label>` when set. A run with an
+  argument that names no umbrella also writes
+  ``Found by: `/agent-team run <argument>` `` in the body, verbatim, and each
+  pass looks for its own line in the open issues with that label.
 - **A run lands only PRs in its scope.**
 
 ## status
@@ -291,11 +291,12 @@ the background, in a slot (Gate slots), across passes.
    commit, before any new gate, a post-land gate after `post_land.py renew`.
    When none is, do neither: a later pass asks again.
 2. **Land.** Close each spike in scope whose turn is `land` with `land.py`.
-   For every other PR in scope whose turn is `land`, run `batch.py gate
-   <pr>`, one call at a time since each fetches into the same ref. Its `why` is null when a full pass
-   covers the PR. Land the covered PRs through `batch.py` as one batch, a
-   stacked one only with every PR below it. `land.md` (Land it) says which
-   PRs wait for part 4 and which go back.
+   For every other PR in scope whose turn is `land`, run
+   `batch.py gate <pr>`, one call at a time since each fetches into the same
+   ref. Its `why` is null when a full pass covers the PR. Land the covered
+   PRs through `batch.py` as one batch, a stacked one only with every PR
+   below it. `land.md` (Land it) says which PRs wait for part 4 and which go
+   back.
 3. **Start the post-land gate**, when `<gate_post_land>` is set and a slot is
    free, also in a pass that landed nothing. Call `post_land.py start`, and
    run the gate on the sha it prints; when it refuses, a later pass tries
