@@ -97,12 +97,19 @@ def fetch_tip(remote, branch, number):
 def lock_read(keys):
     """The remote's landing lock as (sha, holder, date), None when there is none.
 
-    Exits 2 when the branch is something other than a landing lock."""
+    Exits 2 when the branch is something other than a landing lock, 4 when it cannot be read."""
     name = keys["landing_lock"]
-    rc, out = git("fetch", "-q", "--refmap=", keys["remote"], f"+refs/heads/{name}:{LOCK}")
-    if rc:
-        if git("ls-remote", "--exit-code", keys["remote"], f"refs/heads/{name}")[0] == 2:
+    for _ in range(3):
+        rc, out = git("fetch", "-q", "--refmap=", keys["remote"], f"+refs/heads/{name}:{LOCK}")
+        if not rc:
+            break
+        seen = git("ls-remote", "--exit-code", keys["remote"], f"refs/heads/{name}")[0]
+        if seen == 2:
             return None
+        if seen:
+            break
+        # The lock is there now: another run took it after the fetch, so fetch again.
+    if rc:
         stop(4, f"fetch failed: {out}")
     out = git("log", "-1", "--format=%H%x00%P%x00%ct%x00%s", LOCK)[1]
     sha, parents, date, subject = out.split("\0")
