@@ -7,6 +7,12 @@ With `landing_lock` set in the overlay, a run holds a lock branch on
 `<remote>` for its whole landing window, so no other run on any machine
 lands on the integration branch inside it. Unset, nothing changes.
 
+[`parallel-gate.md`](parallel-gate.md) supersedes two scenarios where
+`gate_base_update: true` is set beside `landing_lock`: `land.py` on its own
+refuses a PR that is not a spike (S3 below; decision 10 there), and a red
+batch releases the lock before any PR is gated alone (S4 below; S4 there).
+Otherwise this document stands.
+
 ## Scenarios
 
 ### S1. A batch window, lock free (A1, A2)
