@@ -114,7 +114,8 @@ What the reds of a gate are, and how one is read at a commit:
 
 ```
 the gate ran to its end     each failing test; run it alone, and a test that
-                            is not there is green
+                            R.commit has and another commit lacks is green
+                            there
   green alone, and the      that test; run the command whole, red where the
   gate was not R's first    test fails in it
 the gate stopped before     the command, whatever tests it names; run it
@@ -131,8 +132,10 @@ command that was red, and `batch.py land` takes the place of `passed`. The
 lock is held only while tests run alone: before anything runs whole, and
 before S4, `batch.py failed --record R` posts the red and `batch.py unlock
 <R.lock>` lets the lock go; `land` then takes it afresh, and stops if the
-tip moved. A session that ends part-way leaves no pass: a later pass gates
-again and meets the same red.
+tip moved. A targeted command that names a test `R.commit` lacks is read no
+further: its PR leaves, with a verdict asking for a new one. A session that
+ends part-way leaves no pass: a later pass gates again and meets the same
+red.
 
 ### S4. A red is the batch's own (goals 2, 3; A8)
 
@@ -417,8 +420,8 @@ code, tests, docs -> marketplace.json agent-team 0.30.0 -> gate_task exit 0
     runs alone, and the command, or a test that is red only among the
     others, takes a whole run. So a PR that makes the gate hang is found
     beside a test already red on the tip, and a fix that does not work is
-    sent back. A test that does not exist at a commit counts as green there,
-    so a PR's own new test is its own red; the absent ones are left out of a
+    sent back. A test that the batch commit has and another commit lacks
+    counts as green there, so a PR's own new test is its own red; the absent ones are left out of a
     run before it starts, a whole one too: measured, `pytest` given one
     missing file exits 4 and runs none of the others. Basis: goal 3; code:
     `skills/agent-team/batch.py: merge` makes one commit per PR, so
