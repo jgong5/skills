@@ -13,8 +13,10 @@ A rule marked **short window** applies only when the overlay sets both
 `landing_lock` and `gate_base_update: true` (`overlay.md`, The short
 window); there it wins over the text beside it. In the short window, an
 issue with a `Reverted: #P by #R.` comment and no open PR is a reland, and
-a PR with a `Brief updated:` comment saying a PR was reverted is a carrier:
-After a revert, below, says what changes for each.
+a PR with a `Brief updated:` comment saying a PR was reverted is a carrier
+until a later round comment answers that comment: After a revert, below,
+says what changes for each. Do not repeat a carrier's steps once answered:
+they could undo the reland.
 
 ## 1. Read and claim
 
@@ -167,9 +169,16 @@ at once:
 - **It does not**: take the change out.
   1. Remove that `Depends on` line from its issue.
   2. When the PR's base is #P's branch, set it to `<integration_branch>`.
-  3. Run `git cherry-pick <R's commit>`, which undoes all of #P's commits
-     in one. An empty pick means the change is already out: run
-     `git cherry-pick --skip`.
+  3. Merge the freshly fetched `<remote>/<integration_branch>` in, always
+     and before the next step. If the branch had merged #P's landed commit,
+     taking the change out without this merge makes landing the PR after
+     the reland remove #P's change again.
+  4. If `git diff <remote>/<integration_branch>...HEAD` still shows #P's
+     change, run `git cherry-pick <R's commit>`, which undoes all of #P's
+     commits in one. It can conflict when the branch was cut from an earlier
+     head of #P: resolve so that none of #P's change is left, never with
+     `--skip`.
+  5. Check that the same diff now shows only this PR's own change.
 
 Either way push what changed. An edit to the issue leaves its `Brief
 updated:` note on the PR (`rules.md`, The task record); the round comment

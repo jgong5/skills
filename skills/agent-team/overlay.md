@@ -62,9 +62,9 @@ gate runs while the landing lock is held:
 - After a landing, `gate_post_land`, else `gate_task`, runs on the tip. The
   branch can be red until it finds a regression the targeted commands missed.
 
-Both of those gates run in the background, so each must finish within the
-longest background timeout of the tool that runs it: a gate that times out
-is red.
+The full gate and the post-land gate run in the background, so each must
+finish within the longest background timeout of the tool that runs it: a
+gate that times out is red.
 
 ## Drafting a missing or broken overlay
 

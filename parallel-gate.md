@@ -234,7 +234,11 @@ batch.py revert P, and batch.py reverts, print "carriers": [Q]
   -> developer, at once: Q needs P's change -> sets Q's base to P's branch,
        pushed again from refs/pull/<P>/head when it is gone: Q is a stacked
        child again, and P's new PR opens on that branch
-     Q does not -> reverts P's commits on Q
+     Q does not -> merges the tip into Q first; then, only if P's change is
+       still in Q's own diff, cherry-picks #R's commit, the inverse of P
+       (without the merge, a Q that had merged P's landed commit removes
+       P's change again when it lands after the reland)
+     the round comment that follows answers the note: Q is no carrier then
 P's issue is closed instead of relanded -> the Ruling that closes it reaches
   Q, which depends on it (verdict.md, Act)
 ```
