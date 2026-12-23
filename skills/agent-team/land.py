@@ -24,10 +24,16 @@ remote as a lock, taken after the spike close and before the tree check and
 released at every exit: a parentless commit whose subject names the holder,
 pushed with a lease so that only one run holds it. A lock older than
 `landing_lock_hours` is taken over. --lock SHA reuses a lock the caller holds
-while the remote's lock is still SHA, and leaves it held. Exit 0 merged (or a
-spike closed), 2 overlay problem or a lock branch that is no landing lock, 3
-hold, 4 tree differs or conflicts, 5 merge failed, 6 the lock is held by
-another run.
+while the remote's lock is still SHA, and leaves it held.
+
+With `gate_base_update: true` set as well, the short window is on: after the
+spike close and before the lock, nothing lands while an issue labeled
+`agent-team/stop-landing` is open, and a PR without --expect-tree is refused,
+since only batch.py checks that its full gate passed.
+
+Exit 0 merged (or a spike closed), 2 overlay problem or a lock branch that is
+no landing lock, 3 hold, landing paused or a lone PR in the short window, 4
+tree differs or conflicts, 5 merge failed, 6 the lock is held by another run.
 """
 
 import argparse
@@ -48,6 +54,7 @@ TIMEOUT = 900  # seconds GitHub gets to report the merge
 # still read for one version
 AS_MERGE = {"agent-team/land-as-merge", "land as merge"}
 SPIKE = "agent-team/spike"  # closed, never merged
+PAUSE = "agent-team/stop-landing"  # an open issue with it pauses landing in the short window
 TIP = "refs/agent-team/tip"  # the fetched integration tip; any other fetch overwrites FETCH_HEAD
 LOCK = "refs/agent-team/lock"  # the fetched landing lock
 SUBJECT = "landing lock: "
@@ -62,6 +69,21 @@ def git(*args):
 def stop(code, msg):
     print(msg)
     sys.exit(code)
+
+
+def short_window(keys):
+    """Whether full gates run outside the landing lock, and only a short check inside it."""
+    return "landing_lock" in keys and keys.get("gate_base_update") == "true"
+
+
+def stop_if_paused(keys):
+    """In the short window, exits 3 while an open issue pauses landing."""
+    if not short_window(keys):
+        return
+    paused = json.loads(pr_state.gh(["issue", "list", "-R", keys["repo"], "--label", PAUSE,
+                                     "--state", "open", "--json", "number", "--limit", "1"]))
+    if paused:
+        stop(3, f"landing paused by #{paused[0]['number']}")
 
 
 def fetch_tip(remote, branch, number):
@@ -235,6 +257,10 @@ def main(argv=None):
     if SPIKE in labels:
         pr_state.gh(["pr", "close", str(a.pr), "-R", keys["repo"]])
         stop(0, json.dumps({"status": "closed", "head": s["head"]}, indent=1))
+    stop_if_paused(keys)
+    if short_window(keys) and not a.expect_tree:
+        stop(3, f"hold: in the short window #{a.pr} lands only through batch.py: "
+                "batch.py merge, then batch.py land")
     lock, took = lock_take(keys, [a.pr], a.lock)
     try:
         why = tree_check(tip(), s["head"], expect=a.expect_tree)
