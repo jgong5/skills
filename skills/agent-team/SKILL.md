@@ -116,12 +116,12 @@ Resolve it again every pass, so an issue that gains a named label joins.
 - **A dependency outside the scope is another session's work**: never
   claimed or advanced, but a task may stack on its PR (`land.md`,
   Stacking).
-- **A red branch's issue** (`agent-team/high-priority`, short window only)
-  joins the scope of the run that found it: `Part of #U` in an umbrella's
-  run, `<task_label>` when set. A run with an argument that names no umbrella
-  also writes ``Found by: `/agent-team run <argument>` `` in the body,
-  verbatim, and each pass looks for its own line in the open issues with that
-  label.
+- **A red branch's issue** (`agent-team/high-priority`; `land.md`, The
+  issue) joins the scope of the run that found it: `Part of #U` in an
+  umbrella's run, `<task_label>` when set. A run with an argument that names
+  no umbrella also writes ``Found by: `/agent-team run <argument>` `` in the
+  body, verbatim, and each pass looks for its own line in the open issues
+  with that label.
 - **A run lands only PRs in its scope.**
 
 ## status
@@ -299,10 +299,10 @@ the background, in a slot (Gate slots), across passes.
    run the gate on the sha it prints; when it refuses, a later pass tries
    again.
 4. **Start a batch gate**, when a slot is still free and no batch gate of
-   yours is under way. It takes the PRs part 2 left for a full gate and,
-   whoever owns them, a red branch's fix, first, and the PRs below in their
-   stacks, every one at turn `land`, less those an open issue holds
-   (`land.md`, The issue).
+   yours is under way. It takes the PRs part 2 left for a full gate, a red
+   branch's fix first, each with the PRs below it in its stack, whoever owns
+   them. Each must be at turn `land` and held by no open issue (`land.md`,
+   The issue).
 
 ### Gate slots
 
