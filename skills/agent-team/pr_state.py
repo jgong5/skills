@@ -5,7 +5,10 @@ Usage: pr_state.py PR [--repo OWNER/NAME]
 
 Prints JSON: the last thread entry, the last verdict and the head it names,
 the holds on landing, and whose turn it is (`land`, `developer`, `reviewer`,
-or `held`). A verdict is a comment or review whose first line opens with
+or `held`). A comment or review is an entry only when its author's association
+is OWNER, MEMBER or COLLABORATOR, since anyone can comment on a public
+repository: an outsider's is never read, here or as an issue's claim. Every
+commit is an entry. A verdict is a comment or review whose first line opens with
 APPROVE or REQUEST CHANGES (markdown emphasis allowed) and names the head it
 covers as a sha, as in `APPROVE @ 1a2b3c4.` A head the last verdict does
 not cover is the reviewer's turn only once a later comment names it, as the
@@ -33,17 +36,15 @@ commits, and once its base reaches the integration branch the tree check
 would land them. A Ruling in this thread after that close lifts the hold.
 A PR agent-team did not open holds every turn, with a hold opening
 `not agent-team's:`. It is agent-team's when it comes from this repository
-and an issue it delivers has a comment whose first line is
+and an issue it delivers has a trusted comment whose first line is
 `Claimed: branch <its head branch>.`, or else when an open
 `agent-team/auto` issue's body has an `Overlay: <ref> (#<this PR>)` line.
 `agent-team/backlog` on the PR itself holds every turn as well; on an issue
 the PR delivers it holds nothing.
 A caller may pass `equivalent(sha, head)` to let an APPROVE at another sha
 cover the head; land.py does under --expect-tree.
-Two readings come only from trusted entries, a comment or review whose
-author's association is OWNER, MEMBER or COLLABORATOR, since anyone can
-comment on a public repository. `full_pass` is the sha of the latest line,
-at any line start, opening `Full gate passed @ <sha>`, else null; a
+`full_pass` is the sha of the latest line, at any line start, opening
+`Full gate passed @ <sha>`, else null; a
 `Narrowed gate` line is never a full pass. `targeted`, when the last verdict
 is APPROVE, is the command of the latest line opening
 ``Targeted command: `<command>` `` in an entry before that verdict -- the
@@ -96,14 +97,18 @@ def first_line(body):
     return re.sub(r"^[\s#>*_]+", "", line).strip()
 
 
+def trusted(entries):
+    """The comments or reviews whose author GitHub lets act on the repository."""
+    return [e for e in entries if e.get("authorAssociation") in TRUSTED]
+
+
 def thread(pr):
-    """Every entry in time order: (time, kind, author, first line, whole body, trusted)."""
-    entries = [(c["createdAt"], "comment", c["author"]["login"], first_line(c["body"]), c["body"] or "",
-                c.get("authorAssociation") in TRUSTED) for c in pr["comments"]]
-    entries += [(r["submittedAt"], "review", r["author"]["login"], first_line(r["body"]), r["body"],
-                 r.get("authorAssociation") in TRUSTED)
-                for r in pr["reviews"] if r.get("submittedAt") and (r.get("body") or "").strip()]
-    entries += [(c["committedDate"], "commit", "", c["oid"], "", False) for c in pr["commits"]]
+    """Every trusted entry and commit in time order: (time, kind, author, first line, whole body)."""
+    entries = [(c["createdAt"], "comment", c["author"]["login"], first_line(c["body"]), c["body"] or "")
+               for c in trusted(pr["comments"])]
+    entries += [(r["submittedAt"], "review", r["author"]["login"], first_line(r["body"]), r["body"])
+                for r in trusted(pr["reviews"]) if r.get("submittedAt") and (r.get("body") or "").strip()]
+    entries += [(c["committedDate"], "commit", "", c["oid"], "") for c in pr["commits"]]
     return sorted(entries)
 
 
@@ -133,7 +138,7 @@ def state(number, repo=None, equivalent=None):
         issue = json.loads(gh(["issue", "view", str(n), "--json", "labels,comments", *r]))
         labels = {l["name"] for l in issue["labels"]}
         holds += [f"{name} on issue #{n}, which this PR delivers" for name in LABEL + HOLD if name in labels]
-        claimed |= any(first_line(c["body"]) == f"Claimed: branch {branch}." for c in issue["comments"])
+        claimed |= any(first_line(c["body"]) == f"Claimed: branch {branch}." for c in trusted(issue["comments"]))
     # A fork's branch name carries no owner, so only a branch in this repository can be the claimed one.
     if pr["isCrossRepository"] or not claimed:
         umbrellas = json.loads(gh(["issue", "list", "--label", "agent-team/auto", "--state", "open",
@@ -157,7 +162,7 @@ def state(number, repo=None, equivalent=None):
     holds += orphaned
     verdict = None
     if verdicts:
-        at, _, author, line, _, _ = verdicts[-1]
+        at, _, author, line, _ = verdicts[-1]
         sha = SHA.search(line)
         verdict = {"verdict": VERDICT.match(line).group(1), "sha": sha and sha.group(0),
                    "author": author, "at": at, "line": line}
@@ -174,10 +179,10 @@ def state(number, repo=None, equivalent=None):
         holds.append(f"the last verdict is REQUEST CHANGES @ {verdict['sha']}")
     last_verdict = entries.index(verdicts[-1]) if verdicts else -1
     since = entries[last_verdict + 1:]
-    named = [i for i, (_, kind, _, line, _, _) in enumerate(since)
+    named = [i for i, (_, kind, _, line, _) in enumerate(since)
              if kind == "comment" and any(head.startswith(s) for s in SHA.findall(line))]
     briefed = [i for i, e in enumerate(since) if BRIEF.search(CODE.sub("code", e[4]))]
-    ruled_since = any(kind != "commit" and RULING.match(line) for _, kind, _, line, _, _ in since)
+    ruled_since = any(kind != "commit" and RULING.match(line) for _, kind, _, line, _ in since)
     if ruled_since:
         holds.append("a ruling follows the last verdict")
     if briefed:
@@ -194,8 +199,8 @@ def state(number, repo=None, equivalent=None):
         turn = "reviewer" if ruled_since or briefed or named else "developer"
     else:
         turn = "reviewer" if named else "developer"
-    passes = [m for e in entries if e[5] for m in FULL_PASS.findall(e[4])]
-    commands = [m for e in entries[:last_verdict] if e[5] for m in TARGETED.findall(e[4])]
+    passes = [m for e in entries for m in FULL_PASS.findall(e[4])]
+    commands = [m for e in entries[:last_verdict] for m in TARGETED.findall(e[4])]
     approved = verdict and verdict["verdict"] == "APPROVE"
     last = entries[-1] if entries else None
     return {

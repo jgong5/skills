@@ -86,7 +86,8 @@ def fake_gh(monkeypatch):
             if args[:2] == ["pr", "list"]:  # no PR closed unmerged
                 return "[]"
             if args[:2] == ["issue", "view"]:
-                return json.dumps({"labels": [], "comments": [{"body": b} for b in self.claims]})
+                return json.dumps({"labels": [], "comments": [
+                    {"authorAssociation": "OWNER", "body": b} for b in self.claims]})
             if args[:2] == ["issue", "list"]:  # no open auto umbrella
                 return "[]"
             if args == ["api", "repos/me/proj/pulls/7"]:
@@ -245,7 +246,7 @@ def test_a_rebased_child_lands_on_its_old_approval_only_if_its_content_is_unchan
           "headRefName": "task-7", "isCrossRepository": False,
           "reviews": [], "closingIssuesReferences": [], "title": "Add the thing",
           "comments": [{"createdAt": "2026-01-02T00:00:00Z", "author": {"login": "rev"},
-                        "body": f"APPROVE @ {approved[:7]}."}]}
+                        "authorAssociation": "OWNER", "body": f"APPROVE @ {approved[:7]}."}]}
     monkeypatch.setattr(pr_state, "state", REAL_STATE)
     monkeypatch.setattr(pr_state, "gh", lambda args, check=True: json.dumps(pr) if args[:2] == [
         "pr", "view"] else fake_gh(args, check))
@@ -311,7 +312,7 @@ def test_a_rebased_child_cut_before_its_parents_last_round_lands_given_the_paren
           "headRefName": "task-7", "isCrossRepository": False,
           "reviews": [], "closingIssuesReferences": [], "title": "Add the thing",
           "comments": [{"createdAt": "2026-01-02T00:00:00Z", "author": {"login": "rev"},
-                        "body": f"APPROVE @ {approved[:7]}."}]}
+                        "authorAssociation": "OWNER", "body": f"APPROVE @ {approved[:7]}."}]}
     pr["headRefOid"] = branch_with(repo, ("h", "1"), start=tip)  # GitHub's rebase
     pr["commits"] = [{"committedDate": "2026-01-03T00:00:00Z", "oid": pr["headRefOid"]}]
     monkeypatch.setattr(pr_state, "state", REAL_STATE)
@@ -331,7 +332,7 @@ def test_a_base_update_lands_on_its_parents_approval_only_with_the_gated_tree(
           "headRefName": "task-7", "isCrossRepository": False,
           "reviews": [], "closingIssuesReferences": [], "title": "Add the thing",
           "comments": [{"createdAt": "2026-01-02T00:00:00Z", "author": {"login": "rev"},
-                        "body": f"APPROVE @ {approved[:7]}."}]}
+                        "authorAssociation": "OWNER", "body": f"APPROVE @ {approved[:7]}."}]}
     monkeypatch.setattr(pr_state, "state", REAL_STATE)
     monkeypatch.setattr(pr_state, "gh", lambda args, check=True: json.dumps(pr) if args[:2] == [
         "pr", "view"] else fake_gh(args, check))
@@ -360,7 +361,7 @@ def test_an_approved_pr_no_claim_names_is_held_and_sends_no_merge(repo, fake_gh,
           "closingIssuesReferences": [], "title": "Add the thing", "headRefOid": head,
           "commits": [{"committedDate": "2026-01-03T00:00:00Z", "oid": head}],
           "comments": [{"createdAt": "2026-01-04T00:00:00Z", "author": {"login": "rev"},
-                        "body": f"APPROVE @ {head[:7]}."}]}
+                        "authorAssociation": "OWNER", "body": f"APPROVE @ {head[:7]}."}]}
     monkeypatch.setattr(pr_state, "state", REAL_STATE)
     monkeypatch.setattr(pr_state, "gh", lambda args, check=True: json.dumps(pr) if args[:2] == [
         "pr", "view"] else fake_gh(args, check))
