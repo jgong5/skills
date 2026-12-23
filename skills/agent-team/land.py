@@ -55,8 +55,6 @@ TIMEOUT = 900  # seconds GitHub gets to report the merge
 AS_MERGE = {"agent-team/land-as-merge", "land as merge"}
 SPIKE = "agent-team/spike"  # closed, never merged
 PAUSE = "agent-team/stop-landing"  # an open issue with it pauses landing in the short window
-TIP = "refs/agent-team/tip"  # the fetched integration tip; any other fetch overwrites FETCH_HEAD
-LOCK = "refs/agent-team/lock"  # the fetched landing lock
 SUBJECT = "landing lock: "
 
 
@@ -86,12 +84,25 @@ def stop_if_paused(keys):
         stop(3, f"landing paused by #{paused[0]['number']}")
 
 
-def fetch_tip(remote, branch, number):
-    """The integration branch's tip, fetched with the PR's head; exits 4 if the fetch fails."""
-    rc, out = git("fetch", "-q", "--refmap=", remote, f"+refs/heads/{branch}:{TIP}", f"refs/pull/{number}/head")
+def fetch(remote, branch, *refs):
+    """git's exit code, and `branch`'s sha on the remote, fetched with `refs`, or the error.
+
+    It goes into a ref of this call's own: git refuses two fetches that move one ref at
+    once, and any other fetch in the clone overwrites FETCH_HEAD."""
+    ref = f"refs/agent-team/fetch-{secrets.token_hex(8)}"
+    rc, out = git("fetch", "-q", "--refmap=", remote, f"+refs/heads/{branch}:{ref}", *refs)
+    if not rc:
+        out = git("rev-parse", ref)[1]
+        git("update-ref", "-d", ref)
+    return rc, out
+
+
+def fetch_tip(remote, branch, *numbers):
+    """The integration branch's tip, fetched with the PRs' heads; exits 4 if the fetch fails."""
+    rc, out = fetch(remote, branch, *[f"refs/pull/{n}/head" for n in numbers])
     if rc:
         stop(4, f"fetch failed: {out}")
-    return git("rev-parse", TIP)[1]
+    return out
 
 
 def lock_read(keys):
@@ -100,7 +111,7 @@ def lock_read(keys):
     Exits 2 when the branch is something other than a landing lock, 4 when it cannot be read."""
     name = keys["landing_lock"]
     for _ in range(3):
-        rc, out = git("fetch", "-q", "--refmap=", keys["remote"], f"+refs/heads/{name}:{LOCK}")
+        rc, out = fetch(keys["remote"], name)
         if not rc:
             break
         seen = git("ls-remote", "--exit-code", keys["remote"], f"refs/heads/{name}")[0]
@@ -111,7 +122,7 @@ def lock_read(keys):
         # The lock is there now: another run took it after the fetch, so fetch again.
     if rc:
         stop(4, f"fetch failed: {out}")
-    out = git("log", "-1", "--format=%H%x00%P%x00%ct%x00%s", LOCK)[1]
+    out = git("log", "-1", "--format=%H%x00%P%x00%ct%x00%s", out)[1]
     sha, parents, date, subject = out.split("\0")
     if parents or not subject.startswith(SUBJECT):
         stop(2, f"{name} on {keys['remote']} is not a landing lock: {sha[:12]} {subject}")
@@ -202,7 +213,7 @@ def merge(repo, number, head, title, message_file, method="squash"):
     while pull(repo, number).get("mergeable") is None:
         if time.monotonic() > deadline:
             return {"status": "failed", "error": "GitHub did not compute mergeability in time"}
-        time.sleep(5)
+        time.sleep(1)
     base = f"repos/{repo}/pulls/{number}/merge-async"
     out = pr_state.gh(["api", "-X", "PUT", base, "-f", f"merge_method={method}",
                        "-f", "merge_action=direct_merge", "-f", f"sha={head}",
@@ -218,7 +229,7 @@ def merge(repo, number, head, title, message_file, method="squash"):
     while res.get("status") not in ("merged", "failed", "enqueued"):
         if not uuid or time.monotonic() > deadline:
             return {**res, "status": "failed", "error": res.get("error") or "no uuid or timed out"}
-        time.sleep(5)
+        time.sleep(1)
         try:  # GitHub has accepted the merge: a failed poll is retried, never fatal
             res = json.loads(pr_state.gh(["api", f"{base}/{uuid}"], check=False))
         except ValueError:

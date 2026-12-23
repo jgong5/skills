@@ -3,7 +3,7 @@
 
 Usage: batch.py merge PR... --record FILE [--lock SHA | --full] [--ref REV]
        batch.py except --record FILE --issue N TESTS [--ref REV]
-       batch.py passed --record FILE [--ref REV]
+       batch.py passed --record FILE --status N [--ref REV]
        batch.py land --record FILE --message-dir DIR [--ref REV]
        batch.py unlock [SHA] [--ref REV]
        batch.py gate PR [--head SHA] [--ref REV]
@@ -34,10 +34,10 @@ With `gate_base_update: true`, `merge` also writes FILE's `gate`, the command
 the batch commit runs: each PR's targeted command, as `gate` below picks it
 against the batch below that PR, the distinct ones joined by ` && ` in order,
 or <gate_task> when any PR falls back, naming each such PR and why on stderr;
-and each PR's `full_pass`. `land`, given such a FILE, first posts on each open
-PR that the batch gate passed at its approved sha, and `failed` posts that the
-narrowed batch gate failed (exit 2 on a FILE whose `gate` is absent or
-<gate_task>). Each skips a PR whose thread already has the line.
+and each PR's `full_pass` and `targeted`. `land`, given such a FILE, first posts
+on each open PR that the batch gate passed at its approved sha, and `failed`
+posts that the narrowed batch gate failed (exit 2 on a FILE whose `gate` is
+absent or <gate_task>). Each skips a PR whose thread already has the line.
 
 With both set, the short window is on (land.py), and no <gate_task> runs under
 the lock: when any PR falls back, `merge` writes no FILE and exits 3 with one
@@ -46,9 +46,10 @@ lock, while an issue labeled `agent-team/stop-landing` is open.
 
 There `merge --full` builds the batch whose <gate_task> runs outside the lock:
 it neither takes nor reads the lock, goes on while landing is paused, refuses no
-PR for falling back, and writes <gate_task> as FILE's `gate`. When that gate is
-green, `passed` posts `Full gate passed @ <sha> in batch <commit>.` on each open
-PR of FILE, skipping one that has it, and plain `merge` then takes those PRs;
+PR for falling back, and writes <gate_task> as FILE's `gate`. `passed` takes that
+gate's exit status N and posts `Full gate passed @ <sha> in batch <commit>.` on
+each open PR of FILE, skipping one that has it, and plain `merge` then takes those
+PRs; on a red gate whose FILE holds no `except` it posts nothing and exits 3.
 `land` refuses such a FILE. `except` writes to FILE that TESTS, which N is the
 issue for, are red on FILE's tip too: the passed line, full or narrowed, then
 names them, the tip and N. Call it once per issue, before `passed` or `land`.
@@ -71,7 +72,6 @@ conflicts with the tip.
 import argparse
 import json
 import re
-import secrets
 import sys
 import time
 from pathlib import Path
@@ -114,14 +114,7 @@ def merge(keys, prs, record, lock=None, full=False):
             if s["turn"] != "land"]
     if held:
         stop(3, "hold:\n" + "\n".join(held))
-    # Its own ref: with no lock held, another run in this clone may be fetching land.TIP.
-    ref = f"{land.TIP}-{secrets.token_hex(8)}"
-    rc, out = git("fetch", "-q", "--refmap=", keys["remote"], f"+refs/heads/{branch}:{ref}",
-                  *[f"refs/pull/{n}/head" for n in prs])
-    if rc:
-        stop(4, f"fetch failed: {out}")
-    tip = commit = git("rev-parse", ref)[1]
-    git("update-ref", "-d", ref)
+    tip = commit = land.fetch_tip(keys["remote"], branch, *prs)
     bases, rows, gates, refused = {branch}, [], [], []
     on = keys.get("gate_base_update") == "true" and not full
     for s in states:
@@ -143,7 +136,7 @@ def merge(keys, prs, record, lock=None, full=False):
         commit = git("commit-tree", tree, "-p", commit, "-p", s["head"], "-m", f"batch #{s['pr']}")[1]
         rows.append({"pr": s["pr"], "sha": s["head"], "branch": s["branch"], "base": base,
                      "tree": tree, "stack": stack_of(repo, s["pr"]),
-                     **({"full_pass": gates[-1]["full_pass"]} if on else {})})
+                     **({"full_pass": gates[-1]["full_pass"], "targeted": s["targeted"]} if on else {})})
     if refused:
         stop(3, "\n".join(refused))
     rec = {"tip": tip, "commit": commit, "prs": rows, **({"lock": lock} if lock else {})}
@@ -302,6 +295,7 @@ def main(argv=None):
     f.add_argument("--record", required=True)
     d = sub.add_parser("passed")
     d.add_argument("--record", required=True)
+    d.add_argument("--status", type=int, required=True, help="the gate's own exit status, as in $?")
     x = sub.add_parser("except")
     x.add_argument("--record", required=True)
     x.add_argument("--issue", type=int, required=True)
@@ -346,6 +340,8 @@ def main(argv=None):
         rec = json.loads(Path(a.record).read_text())
         if rec.get("gate") != keys["gate_task"]:
             stop(2, f"{a.record} records no full gate")
+        if a.status and not rec.get("except"):
+            stop(3, f"the gate exited {a.status} and {a.record} holds no `except`: no pass posted")
         post_gate(keys, rec)
     elif a.cmd == "except":
         rec = json.loads(Path(a.record).read_text())

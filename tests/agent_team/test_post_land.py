@@ -6,10 +6,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-import land
 import post_land
 import pr_state
-from test_land import ONE_KEY_UNSET, SHORT_OVERLAY, Repo, commit, elsewhere, git
+from test_land import ONE_KEY_UNSET, SHORT_OVERLAY, Repo, busy_refs, commit, elsewhere, git
 
 HOURS = 3  # not landing_lock_hours' default, so the overlay's value is what counts
 OFF = SHORT_OVERLAY.replace("landing_lock: lock\n", f"landing_lock: lock\nlanding_lock_hours: {HOURS}\n")
@@ -96,6 +95,14 @@ def test_start_claims_the_fetched_tip(repo, github, second, run):
     assert [p[:3] for p in github.posted] == [(tip, "pending", "agent-team/post-land")]
 
 
+def test_start_and_last_green_share_no_local_ref_with_another_call_in_the_clone(repo, github, run):
+    busy_refs(repo)
+    assert run("start") == (0, repo.base)
+    run("finish", repo.base, "success")
+    assert run("last-green") == (0, repo.base)
+    assert git(repo.work, "for-each-ref", "refs/agent-team") == ""
+
+
 @pytest.mark.parametrize("landed", [False, True], ids=["on the tip", "on an earlier commit"])
 def test_a_second_clone_is_refused_while_a_gate_is_live_and_takes_over_a_stale_one(
         repo, github, second, run, landed):
@@ -179,7 +186,7 @@ def test_post_land_off_starts_nothing_until_the_gate_is_set(repo, github, monkey
         m.setattr(pr_state, "gh", None)  # any call to GitHub raises
         code, out = run("start")
     assert code == 3 and "gate_post_land is not set" in out
-    assert git(repo.work, "for-each-ref", land.TIP) == ""  # nothing was fetched
+    assert not (repo.work / ".git" / "FETCH_HEAD").exists()  # nothing was fetched
     overlay.write_text(SHORT)
     assert run("start") == (0, repo.base)
     assert states(github) == [(repo.base, "pending")]
