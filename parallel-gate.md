@@ -400,7 +400,7 @@ code, tests, docs -> marketplace.json agent-team 0.30.0 -> gate_task exit 0
     covering nothing while the tip is red, where one red test stops every PR
     without a full pass until its fix is approved.
 14. **A gate slot is a lock file**: each run of `gate_task` or
-    `gate_post_land` is under `flock -n -E 75 <git common
+    `gate_post_land` is under `flock -o -n -E 75 <git common
     dir>/agent-team-gate.<i>`, for the first free `i` up to `gate_jobs`. A
     post-land gate takes a slot before a batch gate, and `start` is called
     only with a slot free: at most one is live across machines, and queued
@@ -421,9 +421,10 @@ code, tests, docs -> marketplace.json agent-team 0.30.0 -> gate_task exit 0
     others, takes a whole run. So a PR that makes the gate hang is found
     beside a test already red on the tip, and a fix that does not work is
     sent back. A test that the batch commit has and another commit lacks
-    counts as green there, so a PR's own new test is its own red; the absent ones are left out of a
-    run before it starts, a whole one too: measured, `pytest` given one
-    missing file exits 4 and runs none of the others. Basis: goal 3; code:
+    counts as green there, so a PR's own new test is its own red; the absent
+    ones are left out of a run before it starts, a whole one too: measured,
+    `pytest` given one missing file exits 4 and runs none of the others.
+    Basis: goal 3; code:
     `skills/agent-team/batch.py: merge` makes one commit per PR, so
     narrowing merges nothing again; measured: a `pytest` collection error
     runs none of the other tests, so a regression beside it goes unseen.

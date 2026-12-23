@@ -277,8 +277,9 @@ What the reds are, and how to read one at a commit:
   red where it stops early again.
 - **A targeted command names a test that `R.commit` lacks**, as when another
   landing renamed it: read that red no further. Each PR that records the
-  command gets `REQUEST CHANGES @ <its sha in R>: 1 blocking.`, asking for a
-  new `Targeted command:` line, and leaves with those stacked on it.
+  command gets `REQUEST CHANGES @ <its sha in R>: 1 blocking.`, naming the
+  test and what removed it, the tip or a PR in R, and asking for a new
+  `Targeted command:` line. It leaves with those stacked on it.
 - **A test that `R.commit` has and another commit lacks is green there.**
   Leave it out of any run there, a whole one too: `pytest` given a missing
   file runs nothing. A command left with no test is green without a run:
@@ -334,10 +335,10 @@ from the commit status `agent-team/post-land`.
    run no gate: a later pass tries again. Call `renew` and `finish` only with
    a sha `start` printed: neither checks it.
 2. Run `<gate_post_land>` on T. Green: `post_land.py finish <T> success`.
-3. Red: read each red (Judge a red) again at T, and `post_land.py renew <T>`
-   before each whole run, or another run takes the gate for a dead one. Green
-   is a flake: file a finding issue. Read the others on the current tip:
-   green is already repaired, so drop it; red gets its issue, below.
+3. Red: read each red (Judge a red, with T for `R.commit`), and `post_land.py
+   renew <T>` before each whole run, or another run takes the gate for a dead
+   one. Green is a flake: file a finding issue. Read the others on the current
+   tip: green is already repaired, so drop it; red gets its issue, below.
 4. Last, once every red has its outcome: `post_land.py finish <T> failure`.
    Posted sooner, it would stop `start` at T with a red nobody judged.
 
