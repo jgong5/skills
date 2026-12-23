@@ -660,3 +660,67 @@ def test_a_take_that_read_no_lock_is_refused_by_its_lease_when_another_clone_hol
     assert run(monkeypatch) == 6
     assert f"landing lock lock ({theirs[:12]}) is held by " in capsys.readouterr().out
     assert lock_at(repo) == theirs and fake_gh.puts() == []
+
+
+SHORT_OVERLAY = LOCK_OVERLAY.replace(
+    "gate_task: true\n", "gate_task: true\ngate_targeted: pytest\ngate_base_update: true\n")
+ONE_KEY_UNSET = [SHORT_OVERLAY.replace("landing_lock: lock\n", ""),
+                 SHORT_OVERLAY.replace("gate_base_update: true\n", "")]
+
+
+@pytest.fixture
+def short(repo, other, fake_gh, monkeypatch):
+    """The short window on, #7 approved on an unmoved tip; `labels` are #7's, `paused` the open pauses."""
+    (repo.work / ".claude" / "agent-team.md").write_text(SHORT_OVERLAY)
+    fake_gh.head = branch_with(repo, ("g", "new"))
+    fake_gh.labels, fake_gh.paused = [], []
+
+    def github(args, check=True):
+        if args[:2] == ["issue", "list"] and "agent-team/stop-landing" in args:
+            fake_gh.calls.append(args)
+            return json.dumps([{"number": n} for n in fake_gh.paused])
+        if args[:2] == ["pr", "view"]:
+            return json.dumps({"title": "Add it", "labels": [{"name": n} for n in fake_gh.labels]})
+        if args[:2] == ["pr", "close"]:
+            fake_gh.calls.append(args)
+            return ""
+        return fake_gh(args, check)
+
+    monkeypatch.setattr(pr_state, "gh", github)
+    return fake_gh
+
+
+def test_short_window_refuses_an_approved_pr_landed_alone(repo, short, monkeypatch, capsys):
+    released = spy_release(monkeypatch)
+    assert run(monkeypatch) == 3
+    assert "batch.py" in capsys.readouterr().out
+    assert short.puts() == [] and released == [] and lock_at(repo) is None
+    assert run(monkeypatch, "--expect-tree", short.head + "^{tree}") == 0
+    assert len(short.puts()) == 1 and lock_at(repo) is None
+
+
+@pytest.mark.parametrize("overlay", ONE_KEY_UNSET, ids=["no lock", "no base update"])
+def test_with_either_short_window_key_unset_a_pr_lands_alone_and_no_stop_landing_issue_is_read(
+        repo, short, monkeypatch, overlay):
+    (repo.work / ".claude" / "agent-team.md").write_text(overlay)
+    short.paused = [9]
+    assert run(monkeypatch) == 0
+    assert len(short.puts()) == 1
+    assert not [c for c in short.calls if "agent-team/stop-landing" in c]
+
+
+def test_an_open_stop_landing_issue_stops_a_batch_landing_before_the_lock(
+        repo, short, monkeypatch, capsys):
+    short.paused = [9]
+    released = spy_release(monkeypatch)
+    assert run(monkeypatch, "--expect-tree", short.head + "^{tree}") == 3
+    assert "landing paused by #9" in capsys.readouterr().out
+    assert short.puts() == [] and released == [] and lock_at(repo) is None
+
+
+@pytest.mark.parametrize("paused", [[], [9]], ids=["short_window", "stop_landing"])
+def test_a_spike_closes_without_an_expected_tree(repo, short, monkeypatch, paused):
+    short.labels, short.paused = ["agent-team/spike"], paused
+    assert run(monkeypatch) == 0
+    assert [c[:3] for c in short.calls if c[:2] == ["pr", "close"]] == [["pr", "close", "7"]]
+    assert short.puts() == [] and lock_at(repo) is None
