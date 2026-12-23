@@ -761,3 +761,163 @@ def test_short_window_gate_on_a_pr_in_review_with_a_stale_full_pass_names_the_ch
     gh.prs[1]["comments"] = [c for c in gh.prs[1]["comments"] if "APPROVE" not in c["body"]]
     push(gh, 1, commit(gh.work, ("x", "2")))
     assert gate_of(capsys)["why"].endswith(f"differs from full pass {h1[:9]}")
+
+
+def full_batch(gh, commands=("pytest x", "pytest y")):
+    """PRs #1 and #2 approved with no full pass, merged by `merge --full` into full.json."""
+    two_gated(gh, commands, full=(False, False))
+    overlay(gh, SHORT)
+    assert run("merge", 1, 2, "--record", "full.json", "--full") == 0
+    return record(gh, "full.json")
+
+
+def in_batch(rec, i=0):
+    return f"@ {rec['prs'][i]['sha'][:9]} in batch {rec['commit'][:9]}"
+
+
+def test_batch_gate_one_full_gate_outside_the_lock_lets_every_pr_take_the_short_window(gh, capsys):
+    two_gated(gh, ("pytest x", "pytest y"), full=(False, False))
+    overlay(gh, SHORT)
+    assert refused(gh, capsys, 1, 2) == ["#1: no full pass", "#2: no full pass"]
+
+    assert run("merge", 1, 2, "--record", "full.json", "--full") == 0
+    rec = record(gh, "full.json")
+    assert capsys.readouterr().out.split() == [rec["commit"]]
+    assert rec["gate"] == "true" and "lock" not in rec and lock_at(gh) is None
+    assert git(gh.work, "ls-tree", "--name-only", rec["commit"]).split() == ["f", "w", "x1", "x2"]
+    assert run("passed", "--record", "full.json") == 0
+    assert [gate_lines(gh, n) for n in (1, 2)] == [
+        [f"Full gate passed {in_batch(rec, i)}."] for i in (0, 1)]
+    assert lock_at(gh) is None
+
+    git(gh.work, "push", "-q", "origin", f"{commit(gh.work, ('w', '2'))}:dev")  # another landing
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    assert record(gh)["gate"] == "pytest x && pytest y" and record(gh)["lock"] == lock_at(gh)
+    assert run("land", "--record", "rec.json", "--message-dir", "msgs") == 0
+    assert gh.prs[1]["state"] == gh.prs[2]["state"] == "MERGED" and lock_at(gh) is None
+
+
+def test_batch_gate_merges_while_another_clone_holds_the_lock_and_landing_is_paused(
+        gh, tmp_path, monkeypatch):
+    two_gated(gh, full=(False, False))
+    overlay(gh, SHORT)
+    git(tmp_path, "clone", "-q", str(gh.remote), str(tmp_path / "other"))
+    held, _ = elsewhere(tmp_path / "other", land.lock_take, KEYS, [5])
+    monkeypatch.setattr(pr_state, "gh", lambda args, check=True: json.dumps([{"number": 9}])
+                        if land.PAUSE in args else gh(args, check))
+    assert run("merge", 1, 2, "--record", "full.json", "--full") == 0
+    assert "lock" not in record(gh, "full.json") and lock_at(gh) == held
+
+
+def test_batch_gate_merge_shares_no_local_ref_with_another_call_in_the_clone(gh):
+    two_gated(gh, full=(False, False))
+    overlay(gh, SHORT)
+    busy = gh.work / ".git" / f"{land.TIP}.lock"  # as while another call's fetch writes the ref
+    busy.parent.mkdir(parents=True, exist_ok=True)
+    busy.touch()
+    assert run("merge", 1, 2, "--record", "full.json", "--full") == 0
+    assert record(gh, "full.json")["tip"] == git(gh.remote, "rev-parse", "dev")
+    assert git(gh.work, "for-each-ref", "refs/agent-team") == ""
+
+
+def test_batch_gate_that_never_passed_covers_no_pr(gh, capsys):
+    full_batch(gh)
+    capsys.readouterr()
+    assert refused(gh, capsys, 1, 2) == ["#1: no full pass", "#2: no full pass"]
+
+
+def test_batch_gate_passed_names_the_tests_red_on_the_tip_too_and_still_covers(gh):
+    rec = full_batch(gh)
+    assert run("except", "--record", "full.json", "--issue", 7, "t.py::a", "t.py::b") == 0
+    assert run("passed", "--record", "full.json") == 0
+    tip = git(gh.remote, "rev-parse", "dev")[:9]
+    for n in (1, 2):
+        assert gate_lines(gh, n) == [f"Full gate passed {in_batch(rec, n - 1)}, except "
+                                     f"`t.py::a t.py::b`, red on the tip {tip} too: #7."]
+        assert pr_state.state(n, "me/proj")["full_pass"] == gh.head(n)[:9]
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+
+
+def test_batch_gate_passed_names_each_issue_with_its_own_tests(gh):
+    rec = full_batch(gh)
+    for issue, test in ((7, "t.py::a"), (8, "t.py::b"), (7, "t.py::c"), (7, "t.py::a")):
+        assert run("except", "--record", "full.json", "--issue", issue, test) == 0
+    assert run("passed", "--record", "full.json") == 0
+    red = f"red on the tip {rec['tip'][:9]} too"
+    assert gate_lines(gh, 1) == [f"Full gate passed {in_batch(rec)}, except `t.py::a t.py::c`, "
+                                 f"{red}: #7, except `t.py::b`, {red}: #8."]
+
+
+def test_batch_gate_exception_on_a_short_check_is_in_the_line_land_posts_once(gh, monkeypatch):
+    two_gated(gh, ("pytest x", "pytest y"))
+    overlay(gh, SHORT)
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    rec = record(gh)
+    assert run("except", "--record", "rec.json", "--issue", 7, "t.py::a") == 0
+    real = gh.merge
+    monkeypatch.setattr(gh, "merge", lambda n, args: "failed")
+    assert run("land", "--record", "rec.json", "--message-dir", "msgs") == 5
+    monkeypatch.setattr(gh, "merge", real)
+    assert run("land", "--record", "rec.json", "--message-dir", "msgs") == 0
+    assert gh.prs[1]["state"] == gh.prs[2]["state"] == "MERGED"
+    for i, row in enumerate(rec["prs"]):
+        assert gate_lines(gh, row["pr"]) == [
+            f"Narrowed gate passed {in_batch(rec, i)}: full pass @ {row['full_pass']}, ran "
+            f"`pytest x && pytest y`, except `t.py::a`, red on the tip {rec['tip'][:9]} too: #7."]
+
+
+def test_batch_gate_does_not_cover_a_commit_pushed_while_it_ran(gh, capsys):
+    old = full_batch(gh)["prs"][0]["sha"]
+    git(gh.work, "checkout", "-q", "t1")
+    head = commit(gh.work, ("x1", "2"))
+    push(gh, 1, head)
+    assert run("passed", "--record", "full.json") == 0
+    say(gh, 1, f"APPROVE @ {head[:9]}.", at="2026-01-05T00:00:00Z")
+    capsys.readouterr()
+    assert refused(gh, capsys, 1, 2) == [
+        f"#1: own change at {head[:12]} differs from full pass {old[:9]}"]
+    assert run("merge", 2, "--record", "rec.json") == 0
+
+
+def test_batch_gate_record_is_never_landed_in_the_short_window(gh, monkeypatch):
+    full_batch(gh)
+    taken = []
+    monkeypatch.setattr(land, "lock_take", lambda *a: taken.append(a))
+    assert run("land", "--record", "full.json", "--message-dir", "msgs") == 2
+    assert taken == [] and gate_lines(gh, 1) == gate_lines(gh, 2) == []
+    assert gh.prs[1]["state"] == gh.prs[2]["state"] == "OPEN"
+
+
+def test_batch_gate_record_lands_outside_the_short_window(gh):
+    two_gated(gh, full=(False, False))
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    assert record(gh)["gate"] == "true"
+    assert run("land", "--record", "rec.json", "--message-dir", "msgs") == 0
+    assert gh.prs[1]["state"] == gh.prs[2]["state"] == "MERGED"
+
+
+def test_batch_gate_passed_posts_once_and_only_on_an_open_pr(gh):
+    rec = full_batch(gh)
+    gh.prs[2]["state"] = "CLOSED"
+    assert run("passed", "--record", "full.json") == 0
+    assert run("passed", "--record", "full.json") == 0
+    assert gate_lines(gh, 1) == [f"Full gate passed {in_batch(rec)}."] and gate_lines(gh, 2) == []
+
+
+def test_batch_gate_passed_on_a_narrowed_record_exits_2_and_posts_nothing(gh):
+    two_gated(gh)
+    overlay(gh, SHORT)
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    assert run("passed", "--record", "rec.json") == 2
+    assert gate_lines(gh, 1) == gate_lines(gh, 2) == []
+
+
+@pytest.mark.parametrize("unset", ["landing_lock: lock\n", "gate_base_update: true\n"])
+def test_batch_gate_commands_exit_2_with_either_short_window_key_unset(gh, unset):
+    before = full_batch(gh)
+    overlay(gh, SHORT.replace(unset, ""))
+    assert run("merge", 1, 2, "--record", "rec.json", "--full") == 2
+    assert run("passed", "--record", "full.json") == 2
+    assert run("except", "--record", "full.json", "--issue", 7, "t.py::a") == 2
+    assert not (gh.work / "rec.json").exists() and record(gh, "full.json") == before
+    assert gate_lines(gh, 1) == gate_lines(gh, 2) == []
