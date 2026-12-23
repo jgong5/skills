@@ -11,10 +11,12 @@ set and `gate_base_update: true`). `start` claims the gate of the integration
 branch's fetched tip: it posts `pending` there and prints the tip's sha, unless
 the tip has a result (exit 3) or a recent commit's `pending` is younger than
 `landing_lock_hours`, a gate another run has under way (exit 6). An older
-`pending` is a dead run's, and is taken over. `renew` posts `pending` on SHA
-afresh, so a long run is not taken for a dead one. `finish` posts the gate's
-result on SHA. `last-green` prints the newest recent commit whose gate
-succeeded (exit 3 when there is none). SHA is the full sha `start` printed.
+`pending` is a dead run's, and is taken over. While the overlay sets no
+`gate_post_land` there is no such gate: `start` exits 3 at once. `renew` posts
+`pending` on SHA afresh, so a long run is not taken for a dead one. `finish`
+posts the gate's result on SHA. `last-green` prints the newest recent commit
+whose gate succeeded (exit 3 when there is none). SHA is the full sha `start`
+printed.
 
 Recent commits are the tip's last 100 along first parents: a landed merge's
 second parent never was the tip.
@@ -67,6 +69,8 @@ def post(keys, sha, state):
 
 
 def start(keys):
+    if "gate_post_land" not in keys:
+        stop(3, "gate_post_land is not set: there is no post-land gate to start")
     rows = recent(keys)
     tip, state, _ = rows[0]
     if state in ("SUCCESS", "FAILURE"):
