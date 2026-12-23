@@ -91,7 +91,7 @@ def merge(keys, prs, record, lock=None):
             if s["turn"] != "land"]
     if held:
         stop(3, "hold:\n" + "\n".join(held))
-    rc, out = git("fetch", "-q", keys["remote"], f"+refs/heads/{branch}:{land.TIP}",
+    rc, out = git("fetch", "-q", "--refmap=", keys["remote"], f"+refs/heads/{branch}:{land.TIP}",
                   *[f"refs/pull/{n}/head" for n in prs])
     if rc:
         stop(4, f"fetch failed: {out}")

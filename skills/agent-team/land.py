@@ -66,7 +66,7 @@ def stop(code, msg):
 
 def fetch_tip(remote, branch, number):
     """The integration branch's tip, fetched with the PR's head; exits 4 if the fetch fails."""
-    rc, out = git("fetch", "-q", remote, f"+refs/heads/{branch}:{TIP}", f"refs/pull/{number}/head")
+    rc, out = git("fetch", "-q", "--refmap=", remote, f"+refs/heads/{branch}:{TIP}", f"refs/pull/{number}/head")
     if rc:
         stop(4, f"fetch failed: {out}")
     return git("rev-parse", TIP)[1]
@@ -77,7 +77,7 @@ def lock_read(keys):
 
     Exits 2 when the branch is something other than a landing lock."""
     name = keys["landing_lock"]
-    rc, out = git("fetch", "-q", keys["remote"], f"+refs/heads/{name}:{LOCK}")
+    rc, out = git("fetch", "-q", "--refmap=", keys["remote"], f"+refs/heads/{name}:{LOCK}")
     if rc:
         if git("ls-remote", "--exit-code", keys["remote"], f"refs/heads/{name}")[0] == 2:
             return None
