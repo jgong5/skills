@@ -37,13 +37,20 @@ PR that the batch gate passed at its approved sha, and `failed` posts that the
 narrowed batch gate failed (exit 2 on a FILE whose `gate` is absent or
 <gate_task>). Each skips a PR whose thread already has the line.
 
+With both set, the short window is on (land.py), and no <gate_task> runs under
+the lock: when any PR falls back, `merge` writes no FILE and exits 3 with one
+`#<pr>: <why>` line for each that does. It also exits 3, before it takes the
+lock, while an issue labeled `agent-team/stop-landing` is open.
+
 `gate` prints, as JSON, the gate a base update of PR runs at its head, or at
 --head SHA, a local commit: {"gate", "full_pass", "why"}. With
 `gate_base_update: true` it is the PR's targeted command, resting on its
 latest full pass, when the thread records both and the full-passed sha and the
 APPROVE's sha each merge onto the fetched tip as the same tree as the head
-does; else `<gate_task>`, with why not. Exit 4 when the head conflicts with
-the tip.
+does; else `<gate_task>`, with why not: the full pass is judged first, so that
+`why` says whether a full gate would help. In the short window a targeted
+command that contains <gate_task> falls back too. Exit 4 when the head
+conflicts with the tip.
 """
 
 import argparse
@@ -96,7 +103,7 @@ def merge(keys, prs, record, lock=None):
     if rc:
         stop(4, f"fetch failed: {out}")
     tip = commit = git("rev-parse", land.TIP)[1]
-    bases, rows, gates = {branch}, [], []
+    bases, rows, gates, refused = {branch}, [], [], []
     on = keys.get("gate_base_update") == "true"
     for s in states:
         if s["base"] not in bases:
@@ -109,12 +116,17 @@ def merge(keys, prs, record, lock=None):
         tree = out.splitlines()[0]
         if on:
             gates.append(gate(keys, s, commit, s["head"], tree))
+            if gates[-1]["why"] and land.short_window(keys):
+                refused.append(f"#{s['pr']}: {gates[-1]['why']}")
+                continue  # the PRs above are judged without it, as they will land
             if gates[-1]["why"]:
                 print(f"#{s['pr']} runs {keys['gate_task']}: {gates[-1]['why']}", file=sys.stderr)
         commit = git("commit-tree", tree, "-p", commit, "-p", s["head"], "-m", f"batch #{s['pr']}")[1]
         rows.append({"pr": s["pr"], "sha": s["head"], "branch": s["branch"], "base": base,
                      "tree": tree, "stack": stack_of(repo, s["pr"]),
                      **({"full_pass": gates[-1]["full_pass"]} if on else {})})
+    if refused:
+        stop(3, "\n".join(refused))
     rec = {"tip": tip, "commit": commit, "prs": rows, **({"lock": lock} if lock else {})}
     if on:
         rec["gate"] = (keys["gate_task"] if any(g["why"] for g in gates)
@@ -218,11 +230,13 @@ def gate(keys, s, tip, head, tree):
         why = "gate_base_update is off"
     elif not full:
         why = "no full pass"
-    elif not (s["targeted"] and s["verdict"]["sha"]):
-        why = "no targeted command an APPROVE covers"
     elif off := land.tree_check(tip, full, expect=tree):
         why = (f"full pass {full} conflicts with the tip" if off.startswith("conflicts")
                else f"own change at {head[:12]} differs from full pass {full}")
+    elif not (s["targeted"] and s["verdict"]["sha"]):
+        why = "no targeted command an APPROVE covers"
+    elif land.short_window(keys) and keys["gate_task"] in s["targeted"]:
+        why = f"targeted command `{s['targeted']}` contains gate_task `{keys['gate_task']}`"
     elif land.tree_check(tip, s["verdict"]["sha"], expect=tree):
         why = f"the APPROVE @ {s['verdict']['sha']} covers another change"
     if why:
@@ -268,6 +282,7 @@ def main(argv=None):
     if problems:
         stop(2, "\n".join(problems))
     if a.cmd == "merge":
+        land.stop_if_paused(keys)
         lock, took = land.lock_take(keys, a.prs, a.lock)
         try:
             merge(keys, a.prs, a.record, lock)

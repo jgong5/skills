@@ -644,3 +644,120 @@ def test_base_update_unset_records_no_gate_and_land_posts_no_gate_line(gh):
     assert run("land", "--record", "rec.json", "--message-dir", "msgs") == 0
     assert gh.prs[1]["state"] == gh.prs[2]["state"] == "MERGED"
     assert gate_lines(gh, 1) == gate_lines(gh, 2) == []
+
+
+SHORT = GATED.replace("remote: origin\n", "remote: origin\nlanding_lock: lock\n")
+
+
+def overlay(gh, text):
+    (gh.work / ".claude" / "agent-team.md").write_text(text)
+
+
+def refused(gh, capsys, *prs):
+    """The lines an exit-3 merge of `prs` prints, once it is seen to leave no record and no lock."""
+    assert run("merge", *prs, "--record", "rec.json") == 3
+    assert not (gh.work / "rec.json").exists() and lock_at(gh) is None
+    return capsys.readouterr().out.splitlines()
+
+
+def test_short_window_batch_names_the_pr_with_no_full_pass_and_the_others_merge_without_it(
+        gh, capsys):
+    two_gated(gh, ("pytest x", "pytest y"), full=(True, False))
+    overlay(gh, SHORT)
+    w = gh.work
+    git(w, "checkout", "-q", "-B", "t3", "origin/dev")
+    h3 = commit(w, ("x2", "3"))  # collides with #2, which is not in the batch that lands
+    open_pr(gh, 3, "dev", h3)
+    say(gh, 3, f"Full gate passed @ {h3[:9]}.\nTargeted command: `pytest z`")
+    assert refused(gh, capsys, 1, 2, 3) == ["#2: no full pass"]
+
+    assert run("merge", 1, 3, "--record", "rec.json") == 0
+    rec = record(gh)
+    assert [r["pr"] for r in rec["prs"]] == [1, 3] and rec["gate"] == "pytest x && pytest z"
+    assert rec["lock"] == lock_at(gh)
+
+
+def test_short_window_batch_names_every_pr_that_falls_back_with_its_own_reason(gh, capsys):
+    two_gated(gh, ("pytest x", "env A=1 true -q"), full=(False, True))
+    overlay(gh, SHORT)
+    assert refused(gh, capsys, 1, 2) == [
+        "#1: no full pass",
+        "#2: targeted command `env A=1 true -q` contains gate_task `true`"]
+
+
+def test_short_window_refuses_a_pr_whose_own_change_differs_from_its_full_pass(gh, capsys):
+    h1, _ = gated_pr(gh)
+    overlay(gh, SHORT)
+    head = commit(gh.work, ("x", "2"))
+    push(gh, 1, head)
+    say(gh, 1, f"APPROVE @ {head[:9]}.", at="2026-01-05T00:00:00Z")
+    assert refused(gh, capsys, 1) == [
+        f"#1: own change at {head[:12]} differs from full pass {h1[:9]}"]
+
+
+def test_short_window_refuses_a_pr_whose_full_pass_conflicts_with_the_tip(gh, capsys):
+    h1, tip = gated_pr(gh, pr_file=("f", "b"), tip_file=("f", "c"))
+    overlay(gh, SHORT)
+    subprocess.run(["git", "merge", "-q", tip], cwd=gh.work, capture_output=True)
+    head = commit(gh.work, ("f", "d"))
+    push(gh, 1, head)
+    say(gh, 1, f"APPROVE @ {head[:9]}.", at="2026-01-05T00:00:00Z")
+    assert refused(gh, capsys, 1) == [f"#1: full pass {h1[:9]} conflicts with the tip"]
+
+
+def test_short_window_refuses_a_pr_with_no_targeted_command(gh, capsys):
+    h1, _ = gated_pr(gh, full=False)
+    overlay(gh, SHORT)
+    gh.prs[1]["comments"].pop()  # the round comment that carries the command
+    say(gh, 1, f"Full gate passed @ {h1[:9]}.")
+    assert refused(gh, capsys, 1) == ["#1: no targeted command an APPROVE covers"]
+
+
+def test_short_window_pr_that_conflicts_with_the_batch_exits_4_and_leaves_no_lock(gh, capsys):
+    gated_pr(gh, pr_file=("f", "b"), tip_file=("f", "c"))
+    overlay(gh, SHORT)
+    assert run("merge", 1, "--record", "rec.json") == 4
+    assert "#1 conflicts with the batch" in capsys.readouterr().out
+    assert lock_at(gh) is None and not (gh.work / "rec.json").exists()
+
+
+def test_short_window_refusal_keeps_a_lock_it_was_given(gh):
+    two_gated(gh, full=(True, False))
+    overlay(gh, SHORT)
+    mine = land.lock_take(KEYS, [9])[0]
+    assert run("merge", 1, 2, "--record", "rec.json", "--lock", mine) == 3
+    assert lock_at(gh) == mine and not (gh.work / "rec.json").exists()
+
+
+@pytest.mark.parametrize("unset, gate", [("landing_lock: lock\n", "true"),
+                                         ("gate_base_update: true\n", None)])
+def test_with_either_short_window_key_unset_a_batch_with_a_fallback_is_recorded(gh, unset, gate):
+    two_gated(gh, full=(True, False))
+    overlay(gh, SHORT.replace(unset, ""))
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    assert record(gh).get("gate") == gate
+
+
+def test_with_the_short_window_off_a_targeted_command_containing_gate_task_still_narrows(gh):
+    two_gated(gh, ("true x", "true x"))
+    assert run("merge", 1, 2, "--record", "rec.json") == 0
+    assert record(gh)["gate"] == "true x"
+
+
+def test_an_open_stop_landing_issue_stops_a_batch_merge_before_the_lock(gh, monkeypatch, capsys):
+    two_gated(gh)
+    overlay(gh, SHORT)
+    taken, real = [], land.lock_take
+    monkeypatch.setattr(land, "lock_take", lambda *a: taken.append(a) or real(*a))
+    monkeypatch.setattr(pr_state, "gh", lambda args, check=True: json.dumps([{"number": 9}])
+                        if land.PAUSE in args else gh(args, check))
+    assert refused(gh, capsys, 1, 2) == ["landing paused by #9"]
+    assert taken == []
+
+
+def test_short_window_gate_on_a_pr_in_review_with_a_stale_full_pass_names_the_change(gh, capsys):
+    h1, _ = gated_pr(gh)
+    overlay(gh, SHORT)
+    gh.prs[1]["comments"] = [c for c in gh.prs[1]["comments"] if "APPROVE" not in c["body"]]
+    push(gh, 1, commit(gh.work, ("x", "2")))
+    assert gate_of(capsys)["why"].endswith(f"differs from full pass {h1[:9]}")
