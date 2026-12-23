@@ -121,9 +121,9 @@ Resolve it again every pass, so an issue that gains a named label joins.
   `Part of #U` in an umbrella's run, and `<task_label>` when set. In a run
   with any other argument it joins that argument: its body has the line
   ``Found by: `/agent-team run <argument>` ``, the argument verbatim in
-  whatever language, and every pass of a run with that argument looks for the line in the open
-  issues with that label. So the same `run`, fired by the check or typed
-  after a session ends, finds the issue again.
+  whatever language, and every pass of a run with that argument looks for
+  the line in the open issues with that label. So the same `run`, fired by
+  the check or typed after a session ends, finds the issue again.
 - **A run lands only PRs in its scope.** A batch gate may also hold an
   approved PR of another owner, one below its own in a stack or a red
   branch's fix, and records the pass there; that owner's run lands it.
@@ -294,10 +294,11 @@ the background, in a slot (Gate slots), across passes.
    other PR whose turn is `land`, run `batch.py gate <pr>`, one call at a time
    since each fetches into the same ref. Its `why` is null when a full pass
    covers the PR. Land the covered PRs through `batch.py` as one batch, a
-   stacked one only with every PR below it. A `why` that a full gate settles
-   leaves the PR to part 4; any other, or a conflict with the tip (exit 4),
-   sends it back to its developer. While an `agent-team/stop-landing` issue
-   is open, land no batch and go on.
+   stacked one only with every PR below it. A `why` that a full gate
+   settles, from `gate` or from the merge's refusal, leaves the PR to part
+   4; any other, or a conflict with the tip (exit 4), sends it back to its
+   developer. While an `agent-team/stop-landing` issue is open, land no batch
+   and go on.
 3. **Start the post-land gate**, when `<gate_post_land>` is set and a slot is
    free, also in a pass that landed nothing: a tip without a result is the
    only sign that a gate was refused or its run died. Call `post_land.py
