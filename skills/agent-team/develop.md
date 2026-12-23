@@ -83,7 +83,8 @@ sets, stop and escalate.
 
    **Short window:** a test of the targeted command that, run alone, is red on
    the tip too is the branch's (`land.md`, Red branch) and does not fail the
-   gate, unless this task fixes it. The gate's report names it and the tip.
+   gate, unless this task fixes it. A test the tip lacks, such as the PR's own
+   new one, is green there. The gate's report names each such red and the tip.
 2. **New tests for what the task added**, in `<new_tests_dir>` when set, in
    the project's style. **They must exercise something the PR did not itself
    add**: a new module plus tests for that module, imported by nothing else,

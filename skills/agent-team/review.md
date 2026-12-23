@@ -44,7 +44,8 @@ the developer's tree, and run `<import_check>` there when it is set.
   and, once the PR has a full pass, those a red gate's `REQUEST CHANGES`
   named as red. One that selects more blocks, as one that lacks any of these
   does, and so does one that contains `<gate_task>`. A test the report names
-  as red on the tip too does not block, unless the task fixes it.
+  as red on the tip too does not block, unless the task fixes it or the tip
+  lacks it, as it lacks the PR's own new test.
 - **A base update**, with `<gate_base_update>` set to `true`: a delta
   whose only new commits merge the base in needs, in place of the task
   gate report, the round comment's line for the `gate` that `batch.py
