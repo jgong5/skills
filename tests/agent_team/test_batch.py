@@ -64,7 +64,7 @@ class GitHub:
                 "number": n, "state": p["state"], "body": f"Closes #{n}", "title": f"Task {n}",
                 "labels": [{"name": name} for name in p.get("labels", ())],
                 "headRefOid": head, "headRefName": p["branch"], "isCrossRepository": False,
-                "baseRefName": p["base"],
+                "baseRefName": p["base"], "isDraft": p.get("draft", False),
                 "reviews": [], "closingIssuesReferences": [], "comments": p["comments"],
                 "commits": [{"committedDate": "2026-01-03T00:00:00Z", "oid": head}]})
         if args[:2] == ["pr", "list"]:  # no PR closed unmerged
@@ -354,7 +354,7 @@ def test_no_lock_is_left_after_a_batch_landing_fails(gh, other, monkeypatch, cas
 
 
 @pytest.mark.parametrize("given", [False, True])
-@pytest.mark.parametrize("case, code", [("spikes", 3), ("held", 3), ("conflict", 4)])
+@pytest.mark.parametrize("case, code", [("spikes", 3), ("held", 3), ("draft", 3), ("conflict", 4)])
 def test_a_failed_batch_merge_releases_a_lock_it_took_and_keeps_one_it_was_given(
         gh, other, case, code, given):
     prs = [1, 2]
@@ -362,6 +362,8 @@ def test_a_failed_batch_merge_releases_a_lock_it_took_and_keeps_one_it_was_given
         gh.prs[1]["labels"] = gh.prs[2]["labels"] = [land.SPIKE]
     if case == "held":
         gh.prs[2]["labels"] = ["agent-team/hold-landing"]
+    if case == "draft":
+        gh.prs[2]["draft"] = True
     if case == "conflict":
         git(gh.work, "checkout", "-q", "-B", "t3", "origin/dev")
         open_pr(gh, 3, "dev", commit(gh.work, ("x", "3")))
