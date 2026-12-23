@@ -17,6 +17,14 @@ Since superseded in part: reviewers no longer run any gate; they read
 the developer's report of each run (`review.md`, Check), and the
 scenarios below that show a reviewer running one are history.
 
+[`parallel-gate.md`](parallel-gate.md) supersedes more of it where
+`landing_lock` is set beside `gate_base_update: true`: the targeted command
+is the tests the PR adds or modifies, not those its change reaches
+(decision 2 there, in place of #320's Ruling (b)); a batch with a PR
+that falls back is refused, not gated with `<gate_task>` as S3 and S4
+below show; and the orchestrator, not the developer, runs the `<gate_task>`
+that S2 below falls back to. With either key unset this document stands.
+
 ## Scenarios
 
 ### S1. A round with `gate_targeted` set (goals 2, 3)

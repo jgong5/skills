@@ -365,3 +365,7 @@ file" by name, so reword either here and `auto.md` with it.
   `gate_targeted`, and the opt-in `gate_base_update` key, under which a PR
   gated again only because its base moved runs that command
   ([#319](https://github.com/jgong5/skills/issues/319)).
+- `parallel-gate.md`: with `landing_lock` and `gate_base_update` both set,
+  full gates run outside the landing lock, only a PR's own tests run inside
+  it, and a post-land gate finds and reverts what those miss
+  ([#343](https://github.com/jgong5/skills/issues/343)).
