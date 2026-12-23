@@ -116,17 +116,13 @@ Resolve it again every pass, so an issue that gains a named label joins.
 - **A dependency outside the scope is another session's work**: never
   claimed or advanced, but a task may stack on its PR (`land.md`,
   Stacking).
-- **A red branch's issue** (`agent-team/high-priority`, short window only;
-  `land.md`, Red branch) is in the scope of the run that found it: with
-  `Part of #U` in an umbrella's run, and `<task_label>` when set. In a run
-  with any other argument it joins that argument: its body has the line
-  ``Found by: `/agent-team run <argument>` ``, the argument verbatim in
-  whatever language, and every pass of a run with that argument looks for
-  the line in the open issues with that label. So the same `run`, fired by
-  the check or typed after a session ends, finds the issue again.
-- **A run lands only PRs in its scope.** A batch gate may also hold an
-  approved PR of another owner, one below its own in a stack or a red
-  branch's fix, and records the pass there; that owner's run lands it.
+- **A red branch's issue** (`agent-team/high-priority`, short window only)
+  joins the scope of the run that found it: `Part of #U` in an umbrella's
+  run, `<task_label>` when set. A run with an argument that names no umbrella
+  also writes ``Found by: `/agent-team run <argument>` `` in the body,
+  verbatim, and each pass looks for its own line in the open issues with that
+  label.
+- **A run lands only PRs in its scope.**
 
 ## status
 
@@ -289,27 +285,24 @@ the background, in a slot (Gate slots), across passes.
 
 1. **Take each gate that ended**: post a green one's pass, judge a red one.
    A gate is **under way** from its start until that is done and its outcome
-   is on GitHub.
+   is on GitHub. Then run again, on the same commit, each run that exit 75
+   turned away, a post-land gate after `post_land.py renew`; a new batch is
+   dropped instead, and part 4 builds it afresh.
 2. **Land.** Close each spike whose turn is `land` with `land.py`. For every
    other PR whose turn is `land`, run `batch.py gate <pr>`, one call at a time
    since each fetches into the same ref. Its `why` is null when a full pass
    covers the PR. Land the covered PRs through `batch.py` as one batch, a
-   stacked one only with every PR below it. A `why` that a full gate
-   settles, from `gate` or from the merge's refusal, leaves the PR to part
-   4; any other, or a conflict with the tip (exit 4), sends it back to its
-   developer. While an `agent-team/stop-landing` issue is open, land no batch
-   and go on.
+   stacked one only with every PR below it. `land.md` (Land it) says which
+   PRs wait for part 4 and which go back.
 3. **Start the post-land gate**, when `<gate_post_land>` is set and a slot is
-   free, also in a pass that landed nothing: a tip without a result is the
-   only sign that a gate was refused or its run died. Call `post_land.py
-   start`, and run the gate on the sha it prints; when it refuses, a later
-   pass tries again.
+   free, also in a pass that landed nothing. Call `post_land.py start`, and
+   run the gate on the sha it prints; when it refuses, a later pass tries
+   again.
 4. **Start a batch gate**, when a slot is still free and no batch gate of
-   yours is under way. It takes the PRs part 2 left for a full gate and the
-   PRs below them in their stacks, every one at turn `land`, a red branch's
-   fix first. While an open `agent-team/high-priority` issue, in scope or
-   not, names `<gate_task>`, start only a batch that holds its approved fix,
-   another owner's or one with a full pass included.
+   yours is under way. It takes the PRs part 2 left for a full gate and,
+   whoever owns them, a red branch's fix, first, and the PRs below in their
+   stacks, every one at turn `land`, less those an open issue holds
+   (`land.md`, The issue).
 
 ### Gate slots
 
@@ -326,27 +319,22 @@ that tool takes:
 ```bash
 slots=$(git rev-parse --path-format=absolute --git-common-dir)/agent-team-gate
 for i in $(seq <gate_jobs>); do
-  flock -n -E 75 "$slots.$i" timeout -k 60 <seconds> bash <gate file>
+  flock -o -n -E 75 "$slots.$i" timeout -k 60 <seconds> bash <gate file>
   rc=$?; [ $rc -eq 75 ] || break
 done
 exit $rc
 ```
 
+- **`-o`** keeps the lock from a process the gate leaves behind, which would
+  hold the slot after the gate ended.
 - **`<seconds>`** is a few minutes below the tool's own limit. That limit can
   kill only a wrapper, such as `docker exec`, and leave the gate running in
   its slot; the inner `timeout` ends the gate itself.
 - **Its exit** is the gate's, and starts a pass as an agent's final report
   does. 124 or 137 is a gate that stopped early, which is red.
-- **Exit 75** means no slot was free and nothing ran. Drop a new batch: the
-  next pass builds it afresh. Anything else, a post-land gate (`post_land.py
-  renew` first) or a run that judges a red, runs again on the same commit
-  when a slot frees, before any new batch gate.
+- **Exit 75** means no slot was free and nothing ran.
 - **To ask whether a slot is free**, run the loop with `true` in place of
   `timeout` and what follows it: exit 0 is yes, 75 is no.
-- **When the session ends**, its gates' results are lost, even of one that
-  runs on, which keeps its slot until it or its `timeout` ends. GitHub shows
-  no pass, so a later run gates those PRs again; a post-land gate's `pending`
-  goes stale after `<landing_lock_hours>`, and the next `start` takes it over.
 
 Remove a gate's tree once the gate is no longer under way.
 
