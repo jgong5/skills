@@ -46,11 +46,10 @@ already started.
    fetch `<remote>` and run it again with `--ref`: the ref its body's
    `Overlay: <ref> (#P)` line names while #P is open, else
    `<remote>/<branch>` for its `Integration branch: <branch>`. Pass the
-   same `--ref` to every `land.py` and `batch.py` call (`land.md`), and
-   reread both lines every pass, so the run switches when #P lands. Exit 0
-   prints
-   the resolved keys as JSON, and any warning, such as a deprecated key, on
-   stderr: pass each warning to the owner in your first report. Exit 1
+   same `--ref` to every `land.py`, `batch.py` and `post_land.py` call
+   (`land.md`), and reread both lines every pass, so the run switches when
+   #P lands. Exit 0 prints the resolved keys as JSON, and any warning, such
+   as a deprecated key, on stderr: pass each warning to the owner in your first report. Exit 1
    prints every problem: in `plan` and `run`, read `overlay.md` and draft
    the overlay with the owner, and go no further until it loads clean;
    `status` continues on whatever resolved; `verdict`, `advise` and
@@ -67,7 +66,9 @@ already started.
    your first report. Then create `agent-team/need-human` if it is still
    missing, and, when the argument names an auto umbrella, `agent-team/ruling`,
    `agent-team/spike`, `agent-team/backlog` and `agent-team/land-as-merge`.
-   The scripts read the old names too, for one version.
+   The scripts read the old names too, for one version. In the short window
+   (`overlay.md`, The short window), also create `agent-team/stop-landing`
+   and `agent-team/high-priority`.
 4. Note whether the `ponytail` and `ponytail-review` skills are installed. If
    not, say so once in your first report; developers and reviewers then skip
    them.
@@ -114,12 +115,24 @@ Resolve it again every pass, so an issue that gains a named label joins.
 - **A dependency outside the scope is another session's work**: never
   claimed or advanced, but a task may stack on its PR (`land.md`,
   Stacking).
+- **A red branch's issue** (`agent-team/high-priority`, short window only;
+  `land.md`, Red branch) is in the scope of the run that found it: with
+  `Part of #U` in an umbrella's run, and `<task_label>` when set. In a run
+  with any other argument it joins that argument: its body has the line
+  ``Found by: `/agent-team run <argument>` ``, the argument verbatim, and
+  every pass of a run with that argument looks for the line in the open
+  issues with that label. So the same `run`, fired by the check or typed
+  after a session ends, finds the issue again.
+- **A run lands only PRs in its scope.** A batch gate may also hold an
+  approved PR of another owner, one below its own in a stack or a red
+  branch's fix, and records the pass there; that owner's run lands it.
 
 ## status
 
 Read-only; changes nothing on GitHub or disk. Report, within the scope:
 
 - every open PR: its `pr_state.py` turn and holds;
+- in the short window, what every report names there (The quiet pass);
 - every open issue, classified as in `run`, step 1, with what blocks it;
 - every auto umbrella, with what `run`, step 5, would dispatch for it and
   its items, item planners included;
@@ -212,7 +225,8 @@ only until its final report.
    `land.py` or `batch.py` means another run holds the landing lock: land
    nothing more this pass, end any window the pass holds with `batch.py
    unlock <its sha>` (`land.md`, Landing lock), report the holder and time
-   the exit printed, and go on.
+   the exit printed, and go on. In the short window, Land and gate (below)
+   says what this step lands, and which gates it starts.
 3. **Review.** Dispatch a reviewer (below) for each PR whose turn is
    `reviewer` and that has no agent of yours running on it.
 4. **Develop.** Dispatch the PR's developer for each PR whose turn is
@@ -223,7 +237,10 @@ only until its final report.
    advanced and holds a slot forever. Then, while fewer than `<max_tasks>`
    tasks are in flight, claim the next claimable issue (`develop.md`, Read
    and claim) and dispatch a developer for it. Claim before dispatching,
-   so a concurrent session cannot take the same issue.
+   so a concurrent session cannot take the same issue. A red branch's issue
+   (Scope) is claimed before any other, and one that names `<gate_task>`
+   even with `<max_tasks>` in flight: the approved PRs that fill those slots
+   wait for its fix.
 
    A task is **in flight** when its issue is in scope, in progress, and
    is not held. A PR under `agent-team/hold-landing` and a stacked child
@@ -255,21 +272,91 @@ finished agent's result is read. Ask in the report's text instead; the
 owner answers there or on GitHub, and the next pass reads either.
 
 Every pass ends by stopping its timer if it still runs (`TaskStop`). If
-agents of yours are still running, whatever the pass landed or dispatched,
-start a fresh timer, `sleep 900` through Bash `run_in_background`, and wait:
-the first agent to finish or the timer's exit runs the next full pass. The
-timer wakes the run while its agents run, because a headless session's
-check may not fire then (The check). Whichever of check and timer woke the
-pass, the fresh timer restarts the 15 minutes and can hold a headless check.
+agents of yours are still running, or a gate is under way (Land and gate),
+whatever the pass landed or dispatched, start a fresh timer, `sleep 900`
+through Bash `run_in_background`, and wait: the first agent or gate to
+finish or the timer's exit runs the next full pass. The timer wakes the run
+while its agents run, because a headless session's check may not fire then
+(The check). Whichever of check and timer woke the pass, the fresh timer
+restarts the 15 minutes and can hold a headless check.
+
+### Land and gate
+
+In the short window, step 2 does these in order. `land.md` (Short window, Red
+branch) says how. No part waits for a full or post-land gate: each runs in
+the background, in a slot (Gate slots), across passes.
+
+1. **Take each gate that ended**: post a green one's pass, judge a red one.
+   A gate is **under way** from its start until that is done and its outcome
+   is on GitHub.
+2. **Land.** Close each spike whose turn is `land` with `land.py`. For every
+   other PR whose turn is `land`, run `batch.py gate <pr>`, one call at a time
+   since each fetches into the same ref. Its `why` is null when a full pass
+   covers the PR. Land the covered PRs through `batch.py` as one batch, a
+   stacked one only with every PR below it. A `why` that a full gate settles
+   leaves the PR to part 4; any other, or a conflict with the tip (exit 4),
+   sends it back to its developer. While an `agent-team/stop-landing` issue
+   is open, land no batch and go on.
+3. **Start the post-land gate**, when `<gate_post_land>` is set and a slot is
+   free, also in a pass that landed nothing: a tip without a result is the
+   only sign that a gate was refused or its run died. Call `post_land.py
+   start`, and run the gate on the sha it prints; when it refuses, a later
+   pass tries again.
+4. **Start a batch gate**, when a slot is still free and no batch gate of
+   yours is under way. It takes the PRs part 2 left for a full gate and the
+   PRs below them in their stacks, every one at turn `land`, a red branch's
+   fix first. While an open `agent-team/high-priority` issue, in scope or
+   not, names `<gate_task>`, start only a batch that holds its approved fix,
+   another owner's or one with a full pass included.
+
+### Gate slots
+
+A slot is a lock file in git's common directory, so all sessions of one
+checkout share `<gate_jobs>` of them. Each run of `<gate_task>` or
+`<gate_post_land>` in the short window takes one, a whole run that judges a
+red included; the short check inside the lock takes none. Give each gate a
+scratch directory of its own for its tree (`git worktree add --detach`), its
+batch's record, and a file holding the gate command: after a context
+compaction, the finished task's command leads back to it. From the tree's
+root, run this as one background Bash command, with the longest `timeout`
+that tool takes:
+
+```bash
+slots=$(git rev-parse --path-format=absolute --git-common-dir)/agent-team-gate
+for i in $(seq <gate_jobs>); do
+  flock -n -E 75 "$slots.$i" timeout -k 60 <seconds> bash <gate file>
+  rc=$?; [ $rc -eq 75 ] || break
+done
+exit $rc
+```
+
+- **`<seconds>`** is a few minutes below the tool's own limit. That limit can
+  kill only a wrapper, such as `docker exec`, and leave the gate running in
+  its slot; the inner `timeout` ends the gate itself.
+- **Its exit** is the gate's, and starts a pass as an agent's final report
+  does. 124 or 137 is a gate that stopped early, which is red.
+- **Exit 75** means no slot was free and nothing ran. Drop a new batch: the
+  next pass builds it afresh. Anything else, a post-land gate (`post_land.py
+  renew` first) or a run that judges a red, runs again on the same commit
+  when a slot frees, before any new batch gate.
+- **To ask whether a slot is free**, run the loop with `true` in place of
+  `timeout` and what follows it: exit 0 is yes, 75 is no.
+- **When the session ends**, its gates' results are lost, even of one that
+  runs on, which keeps its slot until it or its `timeout` ends. GitHub shows
+  no pass, so a later run gates those PRs again; a post-land gate's `pending`
+  goes stale after `<landing_lock_hours>`, and the next `start` takes it over.
+
+Remove a gate's tree once the gate is no longer under way.
 
 ### The quiet pass
 
 A **quiet pass** lands nothing, dispatches nothing, and finds no agent of
-yours running. It ends the invocation: one `/agent-team run` prompt, typed
-by the owner or fired by a check, so the run stays stateless across checks.
+yours running and no gate under way. It ends the invocation: one
+`/agent-team run` prompt, typed by the owner or fired by a check, so the run
+stays stateless across checks.
 
 1. If this invocation landed anything, run `<gate_post_land>` (`land.md`,
-   After landing).
+   After landing). Skip this in the short window: Land and gate starts it.
 2. If any in-scope issue is open, whatever its class -- held and needing a
    brief included -- give an interim report; the check wakes the next pass.
    Otherwise give the final report -- what landed, what is held and on
@@ -284,7 +371,9 @@ blocks; each open in-scope issue, its class and what it waits on; when the
 next check fires. Both reports split what waits on a ruling by
 each held item's ruler (`ruler.py`): "waits on me" when it is the current
 `gh` user, "waits on @x" when it is another login, and `no ruler: hand off
-first` when it has none.
+first` when it has none. In the short window every report also names each
+open issue in `<repo>` labeled `agent-team/stop-landing`, as pausing all
+landing, or `agent-team/high-priority`, with what it holds, in scope or not.
 
 **Done when** a quiet pass finds no open in-scope issue and gives the final
 report.
