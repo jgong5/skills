@@ -3,7 +3,7 @@
 Requirement: [#343](https://github.com/jgong5/skills/issues/343), design
 issue [#344](https://github.com/jgong5/skills/issues/344), whose nine
 decisions the owner confirmed on 2026-12-23. Decisions 1-9 below are those
-nine, checked against the code; decisions 10-17 fill what they leave open.
+nine, checked against the code; decisions 10-18 fill what they leave open.
 
 The full gate runs inside the landing lock today, so landing goes at the
 gate's speed. Measured 2026-12-19 to 12-22:
@@ -41,7 +41,7 @@ sequenceDiagram
   O->>T: "Full gate passed @ head."
   Note over T: reviewer posts APPROVE @ head
   O->>L: batch.py merge: take the lock
-  O->>O: merge onto the tip; own change == the gated change
+  O->>O: merge onto the tip, own change == the gated change
   O->>O: run the record's gate, the PRs' own tests, on the batch commit
   O->>B: batch.py land: land each PR
   O->>L: release
@@ -74,15 +74,19 @@ land.py P2 on its own                     -> exit 3: land it through batch.py
 flowchart TD
   A["each pass, for each PR whose turn is land, then reviewer: batch.py gate PR"] --> B{"why names a missing full pass?"}
   B -- "no" --> Z["no full gate needed"]
-  B -- "yes" --> C{"Full gate failed @ head, not answered since?"}
-  C -- "yes" --> Y["wait for the developer"]
-  C -- "no" --> D{"a free gate slot, of gate_jobs?"}
-  D -- "no" --> N["next pass"]
+  B -- "yes" --> C{"the head's last gate comment, not answered since?"}
+  C -- "Full gate failed" --> Y["approved head: REQUEST CHANGES; else wait for the developer"]
+  C -- "Blocked: the branch is red" --> W{"its wait over? decision 13"}
+  W -- "no" --> N["next pass"]
+  W -- "yes" --> M["REQUEST CHANGES: merge the tip"]
+  C -- "none" --> D{"a free gate slot, of gate_jobs?"}
+  D -- "no" --> N
   D -- "yes" --> E["gate_task at the head, in the background"]
   E -- "green" --> P["comment: Full gate passed @ head."]
-  E -- "red" --> F{"the failing tests fail on the tip too?"}
-  F -- "no" --> G["comment: Full gate failed @ head: tests. An approved head also gets REQUEST CHANGES"]
-  F -- "yes" --> H["the same comment, naming the tip; the branch is red: S5. Once repaired: REQUEST CHANGES, merge the tip"]
+  E -- "red" --> F{"each failing test, on the tip"}
+  F -- "some pass, or are not there" --> G["comment: Full gate failed @ head: those tests."]
+  G --> Y
+  F -- "all fail" --> H["comment: Blocked: the branch is red @ tip: tests."]
 ```
 
 ### S4. The short check is red (goal 2)
@@ -91,43 +95,76 @@ flowchart TD
 R.gate red on the batch commit
   -> batch.py failed --record R      "Narrowed gate failed @ ..." on each PR
   -> batch.py unlock <R.lock>        the lock goes first
-  -> outside the lock, for each PR whose own command failed, alone:
-       scratch worktree at R.tip, git merge <the PR's approved sha>, its command
-       red alone, red at R.tip too   -> the branch is red: S5
-       red alone, green at R.tip     -> REQUEST CHANGES @ head: 1 blocking.
-       green alone                   -> the PRs collide: next window takes
-                                        the first of them only; the others
-                                        meet it on the tip the pass after
+  -> outside the lock, each PR whose own command failed, alone: scratch
+     worktree at R.tip, git merge <the PR's approved sha>, its command;
+     then each test that failed, on its own:
+       red alone, red at R.tip     -> the branch's: "Blocked: the branch is
+                                      red @ R.tip: ..." and wait (decision 13)
+       red alone, green at R.tip
+         or not there              -> REQUEST CHANGES @ head: 1 blocking.
+       green alone                 -> the PRs collide: run it on each commit
+                                      of git rev-list --first-parent
+                                      R.tip..R.commit, oldest first; the PR
+                                      whose commit first turns red gets
+                                      REQUEST CHANGES: merge the tip once
+                                      the PRs below it have landed
 ```
 
-A command only one PR records, red on the batch commit and green alone, is
-that PR colliding with one below it. It retries once that one is on the tip,
-where it is red alone.
+A PR's new test is not at `R.tip`, so its red is the PR's own (decision 15).
+A PR with both kinds of red gets the REQUEST CHANGES. A `Blocked:` PR joins
+no batch until its wait ends (decision 13). A session that ends before the
+verdicts loses nothing: the next pass meets the same red.
 
 ### S5. The post-land gate is red (goal 3; A2, A3)
 
 ```mermaid
 flowchart TD
-  A["post_land.py finish T failure"] --> B{"failing tests at T again"}
-  B -- "green" --> F["flaky: finding issue, revert nothing"]
+  A["gate red at T: post_land.py renew T, still pending"] --> B{"each failing test, again at T"}
+  B -- "green" --> F["flaky: finding issue"]
   B -- "red" --> C{"at the current tip"}
-  C -- "green" --> X["already repaired: stop"]
+  C -- "green or not there" --> X["already repaired: drop it"]
   C -- "red" --> D{"at post_land.py last-green"}
-  D -- "red" --> F2["environment: finding issue, revert nothing"]
-  D -- "green, or the test is not there" --> E["git bisect --first-parent, failing tests only"]
-  E -- "one culprit, PR P" --> G["batch.py revert P --record F: lock, revert commit, PR #R"]
-  E -- "none" --> S["pause: S8"]
+  D -- "red" --> F2["environment: finding issue"]
+  D -- "green or not there" --> E["git bisect --first-parent with all that are left; those red at the culprit are its own; again with the rest"]
+  E -- "culprit is PR P" --> G["batch.py revert P --tests ... --record F: lock, revert commit, PR #R"]
+  E -- "none, a revert, or no PR" --> S["pause: S8"]
   G -- "conflict, exit 4" --> S
-  G -- "ok" --> H{"failing tests on the revert commit"}
+  G -- "ok" --> H{"P's failing tests on the revert commit"}
   H -- "red" --> U["close #R, unlock"]
   U --> S
-  H -- "green" --> L["batch.py land --record F: lands #R, releases the lock"]
-  L --> I["reopen P's issue: Reverted: #P by #R. + failing tests"]
+  H -- "green or not there" --> L["batch.py land --record F: lands #R, releases the lock"]
+  L --> I["follow-up: S6"]
+  F --> Z["every test has its outcome on GitHub: post_land.py finish T failure"]
+  F2 --> Z
+  X --> Z
+  S --> Z
+  I --> Z
 ```
 
-### S6. Relanding the reverted work (goal 3)
+With several culprits, the newest is reverted first. When the session ends
+part-way:
 
 ```
+ended                       a later pass of any run reads        and does
+before finish T             pending on T, older than             start on the tip:
+                            landing_lock_hours                   red again -> S5 anew
+with #R open, not landed    the same                             S5 anew; batch.py revert P
+                                                                 closes the old #R
+with #R landed              batch.py reverts: #P by #R,          the follow-up's missing
+                            follow-up missing                    steps (S6)
+```
+
+### S6. The follow-up of a revert, and the reland (goal 3)
+
+```
+follow-up, after #R lands, or when batch.py reverts lists it; each step is
+skipped when it is already there:
+  1. "Brief updated: ..." on each carrier (S9)
+  2. "Reverted: #P by #R." + #R's list of failing tests, on P's issue
+     a comment there naming another #R -> also agent-team/need-human and a
+     request to its ruler
+  3. reopen its umbrella when that is closed
+  4. reopen P's issue: last, so a closed issue shows the follow-up is not done
 P's issue: open again, assigned, still "Claimed: branch task-<n>.", no PR open
   -> run step 4 dispatches its developer, ahead of new claims
 developer, on task-<n> (from refs/pull/<P>/head when the branch is gone):
@@ -137,7 +174,6 @@ developer, on task-<n> (from refs/pull/<P>/head when the branch is gone):
   -> fix; targeted command = the PR's tests + the tests the comment names
   -> new PR: a new thread, no full pass, so S3 gates it on a tree that
      holds what it collided with
-second "Reverted:" on the same issue -> agent-team/need-human, its ruler
 ```
 
 ### S7. Two machines after a landing (A2)
@@ -149,9 +185,9 @@ sequenceDiagram
   participant B as run B, other machine
   A->>S: start: tip T1 has no result, none pending
   A->>S: pending on T1
-  B->>S: B lands, tip is T2; start
+  B->>S: B lands, tip is T2, start
   S-->>B: pending on T1, younger than landing_lock_hours
-  Note over B: exit 6; B tries again on its next pass
+  Note over B: exit 6, the next pass of any run tries again
   A->>S: finish T1 success
   B->>S: start: pending on T2
   Note over B: had A died, T1's pending is stale after landing_lock_hours and B takes over
@@ -160,7 +196,7 @@ sequenceDiagram
 ### S8. Landing is paused (goal 3; A3)
 
 ```
-no culprit, or the revert conflicts
+S5 finds no culprit, a revert, or a commit of no PR; or the revert conflicts
   -> open an issue labeled agent-team/stop-landing and agent-team/need-human,
      "Needs ruling from @<ruler of P's item>: ..." (no P: Needs owner ruling)
 every run, every machine:
@@ -175,10 +211,11 @@ the ruler rules and closes #I               -> the next pass lands again
 ```
 Q was stacked on P: Q's branch holds P's commits; P landed squashed, then #R
   Q merged onto the reverted tip = P's change is back, under Q's approval
-batch.py revert P prints "carriers": [Q]
-  -> after landing R: "Brief updated: Depends on. #P was reverted by #R. <P's issue>" on Q
+batch.py revert P, and batch.py reverts, print "carriers": [Q]
+  -> "Brief updated: Depends on. #P was reverted by #R. <P's issue>" on Q
   -> pr_state.py holds Q and gives its developer the turn
-  -> developer: once P's new PR is open, stacks Q on it; or reverts P's commits on Q
+  -> developer: once P's new PR is open, stacks Q on it; or reverts P's
+     commits on Q
 ```
 
 ### S10. Lines that are not read (A4)
@@ -250,26 +287,33 @@ code, tests, docs -> marketplace.json agent-team 0.30.0 -> gate_task exit 0
    `last-green` is the newest commit with `success`. "Recent" is the last
    100 first-parent commits, one GraphQL query (measured: 1.8 s, cost 1).
    Two runs that start at once waste one gate and break nothing. A run that
-   landed calls `start` at the end of that pass and of each later one until
-   its landing is covered, and it is not quiet before that: a refused
-   `start` would otherwise leave the last landing ungated. In this mode
-   `gate_post_land` replaces `gate_task` on the tip, so it must cover it;
-   `overlay.md` says so, since today that key often holds only the slow
-   tests. `landing_lock_hours` must exceed this gate's length too. Basis:
-   goal 4 and A2; reference: [commit
+   landed calls `start` at the end of that pass, and so does every other
+   pass of any run: when `start` was refused, or the run that landed is
+   gone, nothing on GitHub says whose turn it is, so the uncovered tip
+   itself has to be the trigger. At most one gate is live, so this adds no
+   load beyond covering the tip. A run is not quiet while its own post-land
+   gate or S5 is under way. In this mode `gate_post_land` replaces
+   `gate_task` on the tip, so it must cover it; `overlay.md` says so, since
+   today that key often holds only the slow tests. `landing_lock_hours` must
+   exceed this gate's length too. Basis: goal 4 and A2; code:
+   `skills/agent-team/SKILL.md` (run): `run` keeps no state of its own;
+   reference: [commit
    statuses](https://docs.github.com/en/rest/commits/statuses) take push
    access to create, so no outsider writes one. Rejected: a comment on an
    issue, which needs a thread to host it and a parser, and which anyone can
    write.
-6. **`batch.py revert PR --record FILE` builds the revert with `git revert`
-   on the tip**, in a detached scratch worktree, so it is a pure inverse and
-   needs no review. It takes the lock, pushes `revert-<PR>-<sha>`, opens the
-   PR, and writes a record whose row carries `"revert": PR`. `batch.py land`
-   passes that to `land.py` as `--revert`, which replaces the verdict and
-   claim holds with: the PR is open, its head is the recorded commit, and no
-   hold label is on it. A commit with two parents is reverted with `-m 1`.
-   Exit 4 on a conflict, with nothing pushed; exit 3 when `git revert` finds
-   nothing to undo, since another run reverted it first. Basis: A3; code:
+6. **`batch.py revert PR --tests TESTS --record FILE` builds the revert with
+   `git revert` on the tip**, in a detached scratch worktree, so it is a
+   pure inverse and needs no review. It takes the lock, pushes
+   `revert-<PR>-<sha>`, opens a PR titled `Revert #<PR>: <title>` whose body
+   lists TESTS, closes an open PR an earlier try left on a `revert-<PR>-`
+   branch, and writes a record whose row carries `"revert": PR`. `batch.py
+   land` passes that to `land.py` as `--revert`, which replaces the verdict
+   and claim holds with: the PR is open, its head is the recorded commit,
+   and no hold label is on it. A commit with two parents is reverted with
+   `-m 1`. Exit 4 on a conflict, with nothing pushed; exit 3 when PR is
+   itself a revert, or when `git revert` finds nothing to undo, since
+   another run reverted it first. Basis: A3; code:
    `skills/agent-team/pr_state.py: state` holds a PR with no verdict and one
    no claim names, so today's `land.py` refuses any revert; measured on git
    2.43: the revert's tree is the pre-landing tree, a second revert exits 1
@@ -333,11 +377,17 @@ code, tests, docs -> marketplace.json agent-team 0.30.0 -> gate_task exit 0
     the PR when it ends; the head runs again only after a later round
     comment names it. A reviewer blocks on it; on a head already approved,
     the orchestrator adds `REQUEST CHANGES @ <head>: 1 blocking.`, as it
-    does for a red batch today. A developer's base-update round runs the
-    targeted command when `batch.py gate` prints `gate_task`, and leaves the
-    full gate to the orchestrator, so decision 1's cap holds. Basis: code:
+    does for a red batch today. When every failing test fails on the tip
+    too, the line is `Blocked: the branch is red @ <tip>: <tests>.` instead,
+    and the PR waits for a newer `success` on the branch (S3, S4). When the
+    tip already has a result, no gate is coming to bring one, so the tests
+    get a finding issue, the line links it, and its closing ends the wait
+    too. A developer's base-update round runs the targeted command when
+    `batch.py gate` prints `gate_task`, and leaves the full gate to the
+    orchestrator, so decision 1's cap holds. Basis: code:
     `skills/agent-team/rules.md` (The task record): GitHub is the only
-    durable record, so a new session must see the red run. Rejected: a
+    durable record, so a new session must see the red run and what it waits
+    for; `lint_gh_prose.py`'s `STATE` accepts `Blocked` already. Rejected: a
     REQUEST CHANGES for every red run, which adds a second verdict to a
     round and trips `review.md`'s fourth-verdict stop early.
 14. **A gate slot is a lock file**: each full or post-land gate runs under
@@ -350,32 +400,62 @@ code, tests, docs -> marketplace.json agent-team 0.30.0 -> gate_task exit 0
     it. Two checkouts on one machine have separate slots, as they have
     separate local overlays, so the owner splits the number. Rejected:
     counting processes by name, which containers hide from each other.
-15. **S5's order**: the failing tests again at the gated commit, at the
-    current tip, at the last green one, then `git bisect --first-parent`.
-    The first tells a flake, the second a repair another run landed. A test
-    that does not exist at a commit counts as passing there, or a PR that
-    adds a test would hide who broke it. With no green commit on record,
-    file a finding and revert nothing. Basis: goal 3; code: a
+15. **Red is judged per test, and a test that does not exist at a commit
+    counts as passing there**, in S3, S4 and S5. So a PR's own new test is
+    its own red, not the branch's, and a PR that adds a test does not hide
+    who broke it. The absent ones are left out of a run before it starts:
+    measured, `pytest` given one missing file exits 4 and runs none of the
+    others. S5 takes each test through the gated commit again (a flake), the
+    current tip (repaired since) and the last green one (the environment),
+    each dropping only that test, and bisects those left with
+    `--first-parent`: once per culprit, not per test. With no green commit
+    on record, file a finding and revert nothing. A test that has an open
+    finding or pause gets no second one. Basis: goal 3; code: a
     `land-as-merge` landing brings commits nobody gated alone, which
-    `--first-parent` skips (measured, with an absent test). Rejected:
-    bisecting at once, which on a flake blames a commit at random.
+    `--first-parent` skips; measured: a bisect with an absent test, and one
+    with two culprits, name each. Rejected: judging the failing tests as one
+    set, where one environment failure hides a regression beside it.
 16. **The run reverts any PR the bisect finds, another session's included,
     and reopens its issue**; that is the one act outside its scope. A
     project that forbids it says so in its overlay body, and the run pauses
-    instead. A closed umbrella above the issue is reopened as well, since
-    its accepted feature is no longer whole, and the report names it: only a
-    run on that umbrella picks the issue up. A P that delivers no issue gets
-    a finding issue instead. An open PR carrying P's commits gets `Brief
-    updated:` (S9). Basis: goal 3; code: `skills/agent-team/pr_state.py:
-    contains_commits_of` finds them, and `state` gives a brief update to the
-    developer; measured: a child cut before the landing puts the reverted
-    change back when it merges. Rejected: extending `pr_state.py`'s
+    instead. A culprit that is itself a revert, or belongs to no PR, pauses
+    too: reverting a revert brings back the regression it removed, and the
+    next gate would revert that again, with no issue whose second
+    `Reverted:` ends it. A closed umbrella above the issue is reopened as
+    well, since its accepted feature is no longer whole, and the report
+    names it: only a run on that umbrella picks the issue up. A P that
+    delivers no issue gets a finding issue, and its `Reverted:` comment goes
+    on P itself. A carrier is an open PR whose commits missing from the
+    integration branch include one that P's head has and the tip P landed on
+    lacks. Basis: goal 3; code: `skills/agent-team/pr_state.py: state` gives
+    a brief update to the developer; measured: a child cut before the
+    landing puts the reverted change back when it merges, and one still
+    based on P's branch shows none of P's commits as its own there, but does
+    against the integration branch. Rejected: extending `pr_state.py`'s
     closed-parent hold to a reverted parent, which only a Ruling lifts.
 17. **`lint_gh_prose.py`'s `STATE` accepts `Reverted:` and `Full gate
     failed`; the release is agent-team 0.30.0.** Basis: goal 5; code:
     `CLAUDE.md` (agent-team) has `STATE` accept every state line the docs
     prescribe. Rejected: opening the reopened issue's comment with an
     existing word, `Blocked`, which says something else.
+18. **A red tip stays `pending` until its follow-up is on GitHub, and a
+    landed revert is found from the branch.** `failure` means red and dealt
+    with: S5 runs under the gate's own `pending`, which `post_land.py renew`
+    posts afresh when S5 starts and before each revert. `start` prints the
+    status's id, and `renew` is given it: exit 6, and S5 stops, when that
+    status is no longer the newest, since another run has taken over. A
+    session that ends in S5 leaves a `pending` that goes stale, and the next
+    `start` gates the tip and finds the red again. The failing tests are
+    recorded in #R's body before #R lands. Every pass begins with `batch.py
+    reverts`: of the last 100 first-parent commits, those titled `Revert #P:
+    ... (#R)` whose `Reverted: #P by #R.` comment is missing, or, when P
+    delivers an issue, whose issue is closed and was closed before that
+    comment; it prints each with its carriers. Basis: code:
+    `skills/agent-team/SKILL.md` (run): the next `run` resumes from GitHub
+    alone; `gh issue view --json closedAt` is null once reopened. Its cost
+    is one more full gate after a session dies. Rejected: posting `failure`
+    at once with an issue per red tip, a second record that needs its own
+    claim and staleness limit.
 
 ## Simpler alternative
 
@@ -408,27 +488,28 @@ the design, and this repository is not a fork.
   revert, a pause, and the reland path; released as agent-team 0.30.0.
 - **Scope / non-goals**: as #343.
 - **Changes**:
-  - `skills/agent-team/pr_state.py`: `TARGETED` (decision 9); gate lines left
-    out of `named` (11); docstring.
+  - `skills/agent-team/pr_state.py`: `TARGETED` (decision 9); gate lines
+    left out of `named` (11); docstring.
   - `skills/agent-team/ruler.py`: trusted request lines (9); docstring.
   - `skills/agent-team/land.py`: the pause check (8); the refusal without
     `--expect-tree` (10); `--revert` (6); docstring.
   - `skills/agent-team/batch.py`: `gate`'s order and the `gate_task` check
     (3, 12); `merge` collects every fallback and exits 3 (S2), and checks
     the pause (8); `revert`, printing the PR, the commit and the carriers
-    (6, 16); `land` passes `--revert`; docstring.
-  - `skills/agent-team/post_land.py`, new: `start`, `finish SHA
-    success|failure`, `last-green` (5).
+    (6, 16); `reverts`, listing landed reverts with a follow-up missing
+    (18); `land` passes `--revert`; docstring.
+  - `skills/agent-team/post_land.py`, new: `start`, `renew SHA ID`, `finish
+    SHA success|failure`, `last-green` (5, 18).
   - `skills/gh-prose/lint_gh_prose.py`: `STATE` (17).
   - `skills/agent-team/SKILL.md`: Step 0 creates `agent-team/stop-landing`;
-    Scope, the revert exception (16); step 2 lands through `batch.py`, starts
-    the post-land and full gates in slots (1, 14), each background command
-    with the longest timeout the tool takes, and names a pause in the report;
-    a pass with a gate running is not quiet; the quiet-pass gate stays for
-    the other mode.
+    Scope, the revert exception (16); step 2 opens with `batch.py reverts`
+    (18), lands through `batch.py`, starts the post-land and full gates in
+    slots (1, 5, 14), each background command with the longest timeout the
+    tool takes, and names a pause in the report; a pass with a gate or S5
+    running is not quiet; the quiet-pass gate stays for the other mode.
   - `skills/agent-team/land.md`: a Short window section (S2, S4), After
-    landing's post-land gate, revert and pause (S5, S8, S9); the present text
-    stays for the other mode.
+    landing's post-land gate, revert, follow-up and pause (S5, S6, S8, S9);
+    the present text stays for the other mode.
   - `skills/agent-team/develop.md`: the short window's targeted command (2),
     the base-update round (13), the reland steps (S6).
   - `skills/agent-team/review.md`: a command that selects more, or a
@@ -445,14 +526,17 @@ the design, and this repository is not a fork.
 - **Acceptance**:
   - A1: `batch.py`, `land.py`; `short_window` tests: one per S2 reason and
     one for `land.py` alone.
-  - A2: `post_land.py`; `post_land` tests.
-  - A3: `batch.py`, `land.py`; `revert` and `stop_landing` tests.
+  - A2: `post_land.py`; `post_land` tests, among them `renew`, and its
+    refusal after a takeover.
+  - A3: `batch.py`, `land.py`; `revert` and `stop_landing` tests, among them
+    a revert of a revert refused, an earlier try's PR closed, `reverts`
+    listing a landed revert until its issue is reopened, and a carrier still
+    based on the reverted PR's branch.
   - A4: `ruler.py`, `pr_state.py`; `outsider` tests, a body among them, and
     `trailing` tests, one ending in a second code span.
-  - A5: every script. No existing test sets both keys. With decisions 3, 9,
-    11 and 12 tried on 58ed88f, 179 `tests/agent_team` tests pass and one
-    assert changes, in `test_base_update_the_latest_targeted_command_before_the_approve_wins`
-    (decision 9, goal 2).
+  - A5: every script. One existing assert changes, in
+    `test_base_update_the_latest_targeted_command_before_the_approve_wins`:
+    it expects the trailing prose decision 9 stops reading (goal 2).
   - A6: `SKILL.md` and `land.md` name `agent-team/stop-landing`; `land.md`
     and `CLAUDE.md` name `agent-team/post-land`.
   - A7: `marketplace.json`.
