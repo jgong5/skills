@@ -391,9 +391,9 @@ code, tests, docs -> marketplace.json agent-team 0.30.0 -> gate_task exit 0
     with ``, except `<tests>`, red on the tip <tip> too: #N`` for each
     issue. No pass is posted while a red of the batch's is left, or when the
     gate stopped early on the tip too; `passed` takes the gate's exit status
-    and refuses a red one until `except` has named a test. The verdict (S4) and the issue (S5)
-    are the only record of a red gate: there is no line for a failed full
-    gate and none for a blocked PR. A developer's base-update round runs the
+    and refuses a red one until `except` has named a test. The verdict (S4)
+    and the issue (S5) are the only record of a red gate: there is no line for
+    a failed full gate and none for a blocked PR. A developer's base-update round runs the
     targeted command when `batch.py gate` prints `gate_task`, and leaves the
     full gate to the batch. Basis: the second Ruling; goal 3 lets the branch
     stay red until the fix; measured: `skills/agent-team/pr_state.py:

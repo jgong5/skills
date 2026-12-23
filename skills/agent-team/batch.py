@@ -34,10 +34,10 @@ With `gate_base_update: true`, `merge` also writes FILE's `gate`, the command
 the batch commit runs: each PR's targeted command, as `gate` below picks it
 against the batch below that PR, the distinct ones joined by ` && ` in order,
 or <gate_task> when any PR falls back, naming each such PR and why on stderr;
-and each PR's `full_pass` and `targeted`. `land`, given such a FILE, first posts on each open
-PR that the batch gate passed at its approved sha, and `failed` posts that the
-narrowed batch gate failed (exit 2 on a FILE whose `gate` is absent or
-<gate_task>). Each skips a PR whose thread already has the line.
+and each PR's `full_pass` and `targeted`. `land`, given such a FILE, first posts
+on each open PR that the batch gate passed at its approved sha, and `failed`
+posts that the narrowed batch gate failed (exit 2 on a FILE whose `gate` is
+absent or <gate_task>). Each skips a PR whose thread already has the line.
 
 With both set, the short window is on (land.py), and no <gate_task> runs under
 the lock: when any PR falls back, `merge` writes no FILE and exits 3 with one
