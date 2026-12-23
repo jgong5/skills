@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Land a batch of approved PRs, gated once as one tree.
 
-Usage: batch.py merge PR... --record FILE [--lock SHA] [--ref REV]
+Usage: batch.py merge PR... --record FILE [--lock SHA | --full] [--ref REV]
+       batch.py except --record FILE --issue N TESTS [--ref REV]
+       batch.py passed --record FILE [--ref REV]
        batch.py land --record FILE --message-dir DIR [--ref REV]
        batch.py unlock [SHA] [--ref REV]
        batch.py gate PR [--head SHA] [--ref REV]
@@ -42,6 +44,19 @@ the lock: when any PR falls back, `merge` writes no FILE and exits 3 with one
 `#<pr>: <why>` line for each that does. It also exits 3, before it takes the
 lock, while an issue labeled `agent-team/stop-landing` is open.
 
+There `merge --full` builds the batch whose <gate_task> runs outside the lock:
+it neither takes nor reads the lock, goes on while landing is paused, refuses no
+PR for falling back, and writes <gate_task> as FILE's `gate`. When that gate is
+green, `passed` posts `Full gate passed @ <sha> in batch <commit>.` on each open
+PR of FILE, skipping one that has it, and plain `merge` then takes those PRs;
+`land` refuses such a FILE. `except` writes to FILE that TESTS, which N is the
+issue for, are red on FILE's tip too: the passed line, full or narrowed, then
+names them, the tip and N. Call it once per issue, before `passed` or `land`.
+No lock keeps two such gates apart, so each run needs a FILE of its own: `passed`
+posts whatever batch FILE holds by then.
+`merge --full`, `passed` and `except` exit 2 outside the short window, and
+`passed` on a FILE whose `gate` is not <gate_task>.
+
 `gate` prints, as JSON, the gate a base update of PR runs at its head, or at
 --head SHA, a local commit: {"gate", "full_pass", "why"}. With
 `gate_base_update: true` it is the PR's targeted command, resting on its
@@ -56,6 +71,7 @@ conflicts with the tip.
 import argparse
 import json
 import re
+import secrets
 import sys
 import time
 from pathlib import Path
@@ -82,7 +98,7 @@ def stack_of(repo, n):
                    for p in s.get("pull_requests", [])} - {n})
 
 
-def merge(keys, prs, record, lock=None):
+def merge(keys, prs, record, lock=None, full=False):
     repo, branch = keys["repo"], keys["integration_branch"]
     spikes = [n for n in prs if land.SPIKE in {l["name"] for l in json.loads(pr_state.gh(
         ["pr", "view", str(n), "-R", repo, "--json", "labels"]))["labels"]}]
@@ -98,13 +114,16 @@ def merge(keys, prs, record, lock=None):
             if s["turn"] != "land"]
     if held:
         stop(3, "hold:\n" + "\n".join(held))
-    rc, out = git("fetch", "-q", "--refmap=", keys["remote"], f"+refs/heads/{branch}:{land.TIP}",
+    # Its own ref: with no lock held, another run in this clone may be fetching land.TIP.
+    ref = f"{land.TIP}-{secrets.token_hex(8)}"
+    rc, out = git("fetch", "-q", "--refmap=", keys["remote"], f"+refs/heads/{branch}:{ref}",
                   *[f"refs/pull/{n}/head" for n in prs])
     if rc:
         stop(4, f"fetch failed: {out}")
-    tip = commit = git("rev-parse", land.TIP)[1]
+    tip = commit = git("rev-parse", ref)[1]
+    git("update-ref", "-d", ref)
     bases, rows, gates, refused = {branch}, [], [], []
-    on = keys.get("gate_base_update") == "true"
+    on = keys.get("gate_base_update") == "true" and not full
     for s in states:
         if s["base"] not in bases:
             stop(3, f"hold: #{s['pr']} is based on {s['base']}, which nothing before it lands")
@@ -128,8 +147,8 @@ def merge(keys, prs, record, lock=None):
     if refused:
         stop(3, "\n".join(refused))
     rec = {"tip": tip, "commit": commit, "prs": rows, **({"lock": lock} if lock else {})}
-    if on:
-        rec["gate"] = (keys["gate_task"] if any(g["why"] for g in gates)
+    if on or full:
+        rec["gate"] = (keys["gate_task"] if full or any(g["why"] for g in gates)
                        else " && ".join(dict.fromkeys(g["gate"] for g in gates)))
     Path(record).write_text(json.dumps(rec, indent=1))
     print(commit)
@@ -164,11 +183,13 @@ def base_update(keys, row, pr, tip):
 
 def post_gate(keys, rec, passed=True):
     """Post the batch gate's run on each open PR of `rec`, skipping one whose thread has it."""
+    red = "".join(f", except `{' '.join(tests)}`, red on the tip {rec['tip'][:9]} too: #{n}"
+                  for n, tests in rec.get("except", {}).items()) if passed else ""
     for row in rec["prs"]:
         at = f"@ {row['sha'][:9]} in batch {rec['commit'][:9]}"
-        line = (f"Full gate passed {at}." if rec["gate"] == keys["gate_task"] else
+        line = (f"Full gate passed {at}{red}." if rec["gate"] == keys["gate_task"] else
                 f"Narrowed gate {'passed' if passed else 'failed'} {at}: "
-                f"full pass @ {row['full_pass']}, ran `{rec['gate']}`.")
+                f"full pass @ {row['full_pass']}, ran `{rec['gate']}`{red}.")
         pr = view(keys["repo"], row["pr"])
         if pr["state"] == "OPEN" and not any(line in c["body"] for c in pr["comments"]):
             pr_state.gh(["pr", "comment", str(row["pr"]), "-R", keys["repo"], "--body", line])
@@ -177,6 +198,8 @@ def post_gate(keys, rec, passed=True):
 def land_all(keys, record, message_dir, ref=None):
     repo, branch = keys["repo"], keys["integration_branch"]
     rec = json.loads(Path(record).read_text())
+    if land.short_window(keys) and rec.get("gate") == keys["gate_task"]:
+        stop(2, f"{record} is a full gate's batch: post its pass with `passed`, then `merge` again")
     lock, _ = land.lock_take(keys, [r["pr"] for r in rec["prs"]], rec.get("lock"))
     try:
         message = lambda n: Path(message_dir) / f"{n}.txt"
@@ -264,7 +287,9 @@ def main(argv=None):
     m = sub.add_parser("merge")
     m.add_argument("prs", type=int, nargs="+")
     m.add_argument("--record", required=True)
-    m.add_argument("--lock", help="the landing lock sha this run already holds")
+    how = m.add_mutually_exclusive_group()
+    how.add_argument("--lock", help="the landing lock sha this run already holds")
+    how.add_argument("--full", action="store_true", help="for <gate_task>, outside the lock")
     l = sub.add_parser("land")
     l.add_argument("--record", required=True)
     l.add_argument("--message-dir", required=True)
@@ -275,13 +300,24 @@ def main(argv=None):
     g.add_argument("--head", help="a local commit to gate instead of the PR's head")
     f = sub.add_parser("failed")
     f.add_argument("--record", required=True)
-    for p in (m, l, u, g, f):
+    d = sub.add_parser("passed")
+    d.add_argument("--record", required=True)
+    x = sub.add_parser("except")
+    x.add_argument("--record", required=True)
+    x.add_argument("--issue", type=int, required=True)
+    x.add_argument("tests", nargs="+")
+    for p in (m, l, u, g, f, d, x):
         p.add_argument("--ref", help="read the overlay as committed at REV (overlay.py --ref)")
     a = ap.parse_args(argv)
     keys, _, problems = overlay.load(ref=a.ref)
     if problems:
         stop(2, "\n".join(problems))
-    if a.cmd == "merge":
+    full = a.cmd == "merge" and a.full
+    if (full or a.cmd in ("passed", "except")) and not land.short_window(keys):
+        stop(2, "the short window is off: it needs landing_lock and gate_base_update: true")
+    if full:
+        merge(keys, a.prs, a.record, full=True)
+    elif a.cmd == "merge":
         land.stop_if_paused(keys)
         lock, took = land.lock_take(keys, a.prs, a.lock)
         try:
@@ -306,6 +342,16 @@ def main(argv=None):
         if rec.get("gate", keys["gate_task"]) == keys["gate_task"]:
             stop(2, f"{a.record} records no narrowed gate")
         post_gate(keys, rec, passed=False)
+    elif a.cmd == "passed":
+        rec = json.loads(Path(a.record).read_text())
+        if rec.get("gate") != keys["gate_task"]:
+            stop(2, f"{a.record} records no full gate")
+        post_gate(keys, rec)
+    elif a.cmd == "except":
+        rec = json.loads(Path(a.record).read_text())
+        tests = rec.setdefault("except", {}).setdefault(str(a.issue), [])
+        tests += [t for t in a.tests if t not in tests]
+        Path(a.record).write_text(json.dumps(rec, indent=1))
     elif a.cmd == "land":
         land_all(keys, a.record, a.message_dir, a.ref)
     else:
