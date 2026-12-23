@@ -747,8 +747,8 @@ def test_with_the_short_window_off_a_targeted_command_containing_gate_task_still
 def test_an_open_stop_landing_issue_stops_a_batch_merge_before_the_lock(gh, monkeypatch, capsys):
     two_gated(gh)
     overlay(gh, SHORT)
-    taken = []
-    monkeypatch.setattr(land, "lock_take", lambda *a: taken.append(a))
+    taken, real = [], land.lock_take
+    monkeypatch.setattr(land, "lock_take", lambda *a: taken.append(a) or real(*a))
     monkeypatch.setattr(pr_state, "gh", lambda args, check=True: json.dumps([{"number": 9}])
                         if land.PAUSE in args else gh(args, check))
     assert refused(gh, capsys, 1, 2) == ["landing paused by #9"]
