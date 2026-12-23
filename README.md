@@ -489,8 +489,35 @@ every narrowed run is recorded on the PR. When a batch goes red, each PR is
 gated alone, `gate_jobs` at a time (default: `max_tasks`). Runs that share
 an integration branch, on one machine or several, can set `landing_lock`
 to a branch name: each landing then holds that branch on the remote as a
-lock, and a run refused it lands nothing that pass. The full key table is in
-[`skills/agent-team/overlay.md`](skills/agent-team/overlay.md).
+lock, and a run refused it lands nothing that pass. Set with
+`gate_base_update: true`, it turns on the short window (below). The full key
+table is in [`skills/agent-team/overlay.md`](skills/agent-team/overlay.md).
+
+### The short window
+
+With `landing_lock` alone, the full gate runs while the lock is held, so every
+run waits for it. With `gate_base_update: true` as well, it runs outside the
+lock:
+
+- **One full gate per batch.** A run merges its approved PRs onto the tip and
+  gates them as one tree, in the background; `gate_jobs` then limits the full
+  gates at once on one machine. The lock covers only the merge and each PR's
+  targeted command, which here is the tests the PR adds or modifies.
+- **The cost: the branch can be red.** A regression those tests miss lands,
+  and the branch stays red until a fix does. The next full gate finds it; the
+  run files an `agent-team/high-priority` issue and claims it before any
+  other. Other PRs go on landing meanwhile, and a second regression inside a
+  test that is already red stays hidden until that test is fixed.
+- **`gate_post_land` is optional.** Set, it runs on the landed tip and finds
+  such a regression sooner. All runs share its state through the commit status
+  `agent-team/post-land`.
+- **You can pause landing.** Open an issue labeled `agent-team/stop-landing`,
+  and every run stops landing until you close it; development, reviews and
+  gates go on. No run opens one.
+
+A project that already sets both keys gets this with 0.30.0. Update every
+session that shares the branch: an older version still gates inside the lock
+and does not see a pause. The design is [`parallel-gate.md`](parallel-gate.md).
 
 ### Safety model
 
@@ -650,8 +677,8 @@ skills/
                          # advise.md, triage.md, verify.md, auto.md,
                          # design.md, design-review.md, spike.md, ruling.md,
                          # accept.md, principles.md, overlay.py,
-                         # pr_state.py, land.py, batch.py, ruler.py,
-                         # line_count.py
+                         # pr_state.py, land.py, batch.py, post_land.py,
+                         # ruler.py, line_count.py
   gh-prose/              # SKILL.md + lint_gh_prose.py
   auto-grilling/         # SKILL.md
 tests/

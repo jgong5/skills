@@ -313,11 +313,21 @@ A slot is a lock file in git's common directory, so all sessions of one
 checkout share `<gate_jobs>` of them. Each run of `<gate_task>` or
 `<gate_post_land>` in the short window takes one, a whole run that judges a
 red included; the short check inside the lock takes none. Give each gate a
-scratch directory of its own for its tree (`git worktree add --detach`), its
-batch's record, and a file holding the gate command: after a context
-compaction, the finished task's command leads back to it. From the tree's
-root, run this as one background Bash command, with the longest `timeout`
-that tool takes:
+scratch directory of its own, made with
+`mktemp -d <absolute scratch path>/agent-team-gate-XXXXXX`, for its tree
+(`git worktree add --detach`), its batch's record, and a gate file, which
+turns only the gate's own exit 75 into 1, since 75 means a busy slot:
+
+```bash
+(
+<gate command>
+)
+rc=$?; [ $rc -ne 75 ] || rc=1; exit $rc
+```
+
+After a context compaction, the finished task's command leads back to that
+directory. From the tree's root, run this as one background Bash command, with
+the longest `timeout` that tool takes:
 
 ```bash
 slots=$(git rev-parse --path-format=absolute --git-common-dir)/agent-team-gate
@@ -334,12 +344,16 @@ exit $rc
   kill only a wrapper, such as `docker exec`, and leave the gate running in
   its slot; the inner `timeout` ends the gate itself.
 - **Its exit** is the gate's, and starts a pass as an agent's final report
-  does. 124 or 137 is a gate that stopped early, which is red.
+  does. 0 is green and, but for 75, anything else is red: 124 is a timeout,
+  and above 128 the gate was killed, so both stopped early.
 - **Exit 75** means no slot was free and nothing ran.
 - **To ask whether a slot is free**, run the loop with `true` in place of
   `timeout` and what follows it: exit 0 is yes, 75 is no.
 
-Remove a gate's tree once the gate is no longer under way.
+Once a gate of yours is no longer under way, remove the tree you made for it:
+`git worktree remove --force <absolute path>`. A gate leaves files, so git asks
+for `--force`; it matches a relative path by its ending, so `tree` can delete
+another session's. Remove no other tree: a live session may still use it.
 
 ### The quiet pass
 
@@ -366,7 +380,8 @@ each held item's ruler (`ruler.py`): "waits on me" when it is the current
 `gh` user, "waits on @x" when it is another login, and `no ruler: hand off
 first` when it has none. In the short window every report also names each
 open issue in `<repo>` labeled `agent-team/stop-landing`, as pausing all
-landing, or `agent-team/high-priority`, with what it holds, in scope or not.
+landing, or `agent-team/high-priority`, with what it holds, in scope or not,
+and lists the `agent-team-gate-*` trees of other sessions, live or dead.
 
 **Done when** a quiet pass finds no open in-scope issue and gives the final
 report.

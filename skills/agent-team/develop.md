@@ -65,8 +65,8 @@ sets, stop and escalate.
    **Short window:** the targeted command runs only the tests the PR adds
    or modifies, or, when there are none, the one closest existing test. Once
    the PR has a full pass (`full_pass` in `pr_state.py`'s output), it also
-   runs the tests that a red gate's `REQUEST CHANGES` named: that pass can
-   still stand, so no full gate need run them again. It runs its tests the
+   runs the tests that a red gate's `REQUEST CHANGES` named as red: that pass
+   can still stand, so no full gate need run them again. It runs its tests the
    way `<gate_targeted>` does but need not keep the ones that selects, and
    it never contains `<gate_task>`, or the PR cannot land.
 
@@ -80,6 +80,11 @@ sets, stop and escalate.
    **Short window:** when `batch.py gate` prints `<gate_task>`, run the
    targeted command instead and report it as the task gate (step 5). Only
    the orchestrator runs `<gate_task>`, once per batch of approved PRs.
+
+   **Short window:** a test of the targeted command that, run alone, is red on
+   the tip too is the branch's (`land.md`, Red branch) and does not fail the
+   gate, unless this task fixes it. A test the tip lacks, such as the PR's own
+   new one, is green there. The gate's report names each such red and the tip.
 2. **New tests for what the task added**, in `<new_tests_dir>` when set, in
    the project's style. **They must exercise something the PR did not itself
    add**: a new module plus tests for that module, imported by nothing else,

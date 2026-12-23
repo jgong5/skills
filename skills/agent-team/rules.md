@@ -17,8 +17,9 @@ contradicts these rules, these rules win.
   next action, keep errors matter-of-fact, skip preamble and pleasantries.
 - Every message says whether anything blocks. "No blocking issues" is a
   sentence worth writing.
-- Report PR and issue state, never local worktree state: the owner reads
-  GitHub, not your disk.
+- Report PR and issue state, never local worktree state, except other
+  sessions' gate trees (`SKILL.md`, The quiet pass): the owner reads GitHub,
+  not your disk.
 - Quote the context a decision needs. An escalation (below) stops its item,
   not the session: a `run` never waits on the owner, and asks in its
   message text, never through a question tool (`AskUserQuestion`).

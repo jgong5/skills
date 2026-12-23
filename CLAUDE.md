@@ -294,8 +294,20 @@ PR's turn from its thread. Contracts that span files:
   `Narrowed gate passed @` or `failed @` go below the first line of a
   round comment (`develop.md`), and `batch.py`'s
   `post_gate` posts them as a comment's first line, which
-  `lint_gh_prose.py`'s `STATE` accepts. Reword a line in all its homes.
-- `land.py`'s exit codes are what `land.md` branches on.
+  `lint_gh_prose.py`'s `STATE` accepts. `batch.py passed` posts its line as
+  `Full gate passed @ <sha> in batch <commit>`, and when tests are red on the
+  tip too it ends ``, except `<tests>`, red on the tip <tip> too: #N``;
+  `FULL_PASS` still reads that as a full pass. A comment whose first line
+  opens `Full gate` or `Narrowed gate` never names the head to `pr_state.py`,
+  so it cannot answer a verdict. Reword a line in all its homes.
+- `land.py`'s exit codes, and the `why` that `batch.py`'s `gate` prints, are
+  what `land.md` branches on.
+- An open issue labeled `agent-team/stop-landing`, which only a person opens,
+  pauses landing: `land.py`'s `PAUSE`, `SKILL.md` and `land.md` name it.
+- `agent-team/high-priority` marks a red branch's issue. No script reads it;
+  `SKILL.md`, `land.md` (The issue) and `rules.md` do.
+- The commit status `agent-team/post-land` is the post-land gate's only
+  state: `post_land.py`'s `CONTEXT` and `land.md` name it.
 - A PR agent-team did not open is held with a hold that opens
   `not agent-team's:`. `pr_state.py`'s `FOREIGN` writes it, and
   `SKILL.md`'s `untriaged` class and `triage.md` read it by that prefix;
@@ -366,6 +378,7 @@ file" by name, so reword either here and `auto.md` with it.
   gated again only because its base moved runs that command
   ([#319](https://github.com/jgong5/skills/issues/319)).
 - `parallel-gate.md`: with `landing_lock` and `gate_base_update` both set,
-  full gates run outside the landing lock, only a PR's own tests run inside
-  it, and a post-land gate finds and reverts what those miss
+  one full gate per batch runs outside the landing lock and only the PRs' own
+  tests run inside it; what those miss is filed as a high-priority issue, and
+  a post-land gate is optional
   ([#343](https://github.com/jgong5/skills/issues/343)).
