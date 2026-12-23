@@ -9,6 +9,10 @@ Ruling since (`rules.md`, Escalations): read as in step 1 plus the PR's
 whole thread, reuse `<worktree_root>/<n>` (or recreate it from the PR
 branch), and continue from step 3.
 
+A rule marked **short window** applies only when the overlay sets both
+`landing_lock` and `gate_base_update: true` (`overlay.md`, The short
+window); there it wins over the text beside it.
+
 ## 1. Read and claim
 
 Read `<design_entry>` first, then `rules.md`, the principles
@@ -58,12 +62,24 @@ sets, stop and escalate.
    already selects. It must run from any worktree's root, the batch's
    included, so it names no file outside the tree.
 
+   **Short window:** the targeted command runs only the tests the PR adds
+   or modifies, or, when there are none, the one closest existing test. Once
+   the PR has a full pass (`full_pass` in `pr_state.py`'s output), it also
+   runs the tests that a red gate's `REQUEST CHANGES` named: that pass can
+   still stand, so no full gate need run them again. It runs its tests the
+   way `<gate_targeted>` does but need not keep the ones that selects, and
+   it never contains `<gate_task>`, or the PR cannot land.
+
    With `<gate_base_update>` set to `true`, a round whose only new commits
    merge the base in (`rules.md`, Branches) runs, in place of the task gate,
    the `gate` that `python3 <skill-dir>/batch.py gate <pr> --head <sha>`
    prints for the merge: the targeted command, or `<gate_task>` and why
    not. A red narrowed run is not pushed: fix it with a commit on top, a round
    that changed code, so the task gate runs.
+
+   **Short window:** when `batch.py gate` prints `<gate_task>`, run the
+   targeted command instead and report it as the task gate (step 5). Only
+   the orchestrator runs `<gate_task>`, once per batch of approved PRs.
 2. **New tests for what the task added**, in `<new_tests_dir>` when set, in
    the project's style. **They must exercise something the PR did not itself
    add**: a new module plus tests for that module, imported by nothing else,

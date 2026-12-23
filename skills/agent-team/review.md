@@ -34,13 +34,25 @@ the developer's tree, and run `<import_check>` there when it is set.
   reaches, and the developer's report shows it green at the head -- that
   run is the task gate. No such line, or a test the change plainly reaches
   left out, is a blocking finding: your APPROVE is what makes the command
-  the one later gates may run in place of `<gate_task>`.
+  the one later gates may run in place of `<gate_task>`. So is a latest
+  line with anything after its closing backtick, or a backtick inside the
+  command: it is not read, and the command before it stays in force.
+- **The targeted command in the short window** (`landing_lock` set and
+  `<gate_base_update>` `true`; `overlay.md`, The short window) is judged by
+  its narrower scope instead (`develop.md`, Pass the gates): the tests the
+  PR adds or modifies, or the one closest existing test when there are none,
+  and, once the PR has a full pass, those a red gate's `REQUEST CHANGES`
+  named. One that selects more blocks, as one that lacks any of these does,
+  and so does one that contains `<gate_task>`.
 - **A base update**, with `<gate_base_update>` set to `true`: a delta
   whose only new commits merge the base in needs, in place of the task
   gate report, the round comment's line for the `gate` that `batch.py
   gate` picked at the head (`develop.md`, Open or update the PR): `Full
   gate passed @ <head>.` or ``Narrowed gate passed @ <head>: ...``. One
-  missing or failed is blocking.
+  missing or failed is blocking. In the short window it needs instead the
+  targeted command's report, green at the head, in that ``Narrowed gate
+  passed`` line or in the PR body's `## Testing`. A full gate not yet run
+  is not a finding: the orchestrator runs it on a batch of approved PRs.
 - **A spike** (`spike.md`) lands nothing, so the task gate and the new-test
   gate do not apply. Gate 3 is a reproduction, in every review, a delta
   review included: run the command the PR body's `## Testing` states,
