@@ -11,12 +11,7 @@ branch), and continue from step 3.
 
 A rule marked **short window** applies only when the overlay sets both
 `landing_lock` and `gate_base_update: true` (`overlay.md`, The short
-window); there it wins over the text beside it. In the short window, an
-issue with a `Reverted: #P by #R.` comment and no open PR is a reland, and
-a PR with a `Brief updated:` comment saying a PR was reverted is a carrier
-until a later round comment answers that comment: After a revert, below,
-says what changes for each. Do not repeat a carrier's steps once answered:
-they could undo the reland.
+window); there it wins over the text beside it.
 
 ## 1. Read and claim
 
@@ -68,12 +63,12 @@ sets, stop and escalate.
    included, so it names no file outside the tree.
 
    **Short window:** the targeted command runs only the tests the PR adds
-   or modifies, plus, for a reland, the tests its `Reverted:` comment
-   names; it need not keep what `<gate_targeted>` selects. A PR that adds
-   or modifies no test names the one closest existing test. It runs them the
-   way `<gate_targeted>` does, and never contains `<gate_task>`: it runs
-   while the landing lock is held, and the orchestrator runs `<gate_task>`
-   at the PR's head before that.
+   or modifies, or, when there are none, the one closest existing test. Once
+   the PR has a full pass (`full_pass` in `pr_state.py`'s output), it also
+   runs the tests that a red gate's `REQUEST CHANGES` named: that pass can
+   still stand, so no full gate need run them again. It runs its tests the
+   way `<gate_targeted>` does but need not keep the ones that selects, and
+   it never contains `<gate_task>`, or the PR cannot land.
 
    With `<gate_base_update>` set to `true`, a round whose only new commits
    merge the base in (`rules.md`, Branches) runs, in place of the task gate,
@@ -83,8 +78,8 @@ sets, stop and escalate.
    that changed code, so the task gate runs.
 
    **Short window:** when `batch.py gate` prints `<gate_task>`, run the
-   targeted command instead and report it as the task gate (step 5). The
-   orchestrator runs every full gate, so that `<gate_jobs>` caps them.
+   targeted command instead and report it as the task gate (step 5). Only
+   the orchestrator runs `<gate_task>`, once per batch of approved PRs.
 2. **New tests for what the task added**, in `<new_tests_dir>` when set, in
    the project's style. **They must exercise something the PR did not itself
    add**: a new module plus tests for that module, imported by nothing else,
@@ -129,57 +124,3 @@ GitHub text through `gh-prose`'s lint before posting.
 **Done when** the PR is open, the task gate is green at its head, the body is
 current, and the latest round comment names that head. Then stop: the
 orchestrator sends a reviewer.
-
-## After a revert
-
-Short window only. #P is the landed PR, #R the PR that reverted it, and
-#R's commit the `mergeCommit` that `gh pr view <R> --json mergeCommit`
-prints.
-
-**A reland** brings #P's change back in a new PR, since #P is merged. In
-place of step 2's new branch:
-
-1. Continue on `task-<n>`: fetch it from `<remote>`, or, when it is gone
-   there, `refs/pull/<P>/head`. Merge what you fetched into the worktree or
-   local branch an earlier session left, or create the worktree from it.
-2. Merge the freshly fetched `<remote>/<integration_branch>` in. When #P
-   landed squashed, the merge keeps the change. When #P landed as a merge
-   commit (`agent-team/land-as-merge`), the merge drops it: then run
-   `git revert <R's commit>`.
-3. Check that `git diff <remote>/<integration_branch> HEAD` shows #P's
-   change, then fix what the tests in the `Reverted:` comment caught, and go
-   on from step 3. The new PR's thread starts empty, so its first round
-   comment carries the targeted command.
-
-**A carrier** is an open PR whose branch holds #P's commits, so landing it
-would bring the reverted change back. There is none when #P landed as a
-merge commit: its commits are then on `<integration_branch>` already, and a
-later landing does not bring the change back. Answer the `Brief updated:`
-at once:
-
-- **It needs #P's change**: it becomes a stacked child of the reland.
-  1. Its issue must have a `Depends on` line naming #P's issue; add it if
-     it is missing, before the next step.
-  2. When #P's branch is gone from `<remote>`, fetch `refs/pull/<P>/head`
-     and push it there under the branch's old name.
-  3. Set the PR's base to that branch:
-     `gh api -X PATCH repos/<repo>/pulls/<pr> -f base=<P's branch>`.
-  4. If the branch already merged #R's commit in, that merge may have
-     dropped the change: `git revert <R's commit>` brings it back.
-- **It does not**: take the change out.
-  1. Remove that `Depends on` line from its issue.
-  2. When the PR's base is #P's branch, set it to `<integration_branch>`.
-  3. Merge the freshly fetched `<remote>/<integration_branch>` in, always
-     and before the next step. If the branch had merged #P's landed commit,
-     taking the change out without this merge makes landing the PR after
-     the reland remove #P's change again.
-  4. If `git diff <remote>/<integration_branch>...HEAD` still shows #P's
-     change, run `git cherry-pick <R's commit>`, which undoes all of #P's
-     commits in one. It can conflict when the branch was cut from an earlier
-     head of #P: resolve so that none of #P's change is left, never with
-     `--skip`.
-  5. Check that the same diff now shows only this PR's own change.
-
-Either way push what changed. An edit to the issue leaves its `Brief
-updated:` note on the PR (`rules.md`, The task record); the round comment
-(step 5) comes after it and names the head even when it did not move.

@@ -28,23 +28,23 @@ still in an unlanded PR (`--ref <remote>/<PR branch>`).
 |---|---|---|---|
 | `repo` | yes | -- | `OWNER/NAME` agents write to. No default: `origin` is often an upstream agents must not touch. |
 | `integration_branch` | yes | -- | Where PRs land, squashed. |
-| `gate_task` | yes | -- | The full gate: the batch gate before every landing (`land.md`, Land a batch) unless `gate_base_update` narrows it, and the task gate developers run when `gate_targeted` is unset. Runs from a worktree's root; exit 0 is a pass. Join commands with `&&`. In the short window (below), it runs at each PR's head before the PR meets the landing lock, and `gate_targeted` must not contain it as a substring, or no PR lands. |
+| `gate_task` | yes | -- | The full gate: the batch gate before every landing (`land.md`, Land a batch) unless `gate_base_update` narrows it, and the task gate developers run when `gate_targeted` is unset. Runs from a worktree's root; exit 0 is a pass. Join commands with `&&`. In the short window (below), it runs once per batch of approved PRs, outside the landing lock. It is best run to its end there, by a script that runs every command and fails if any failed: a gate that stops at the first red (`&&`, `-x`) says nothing of what it did not run. `gate_targeted` must not contain it, or no PR lands. |
 | `design_entry` | yes | -- | The document developers and reviewers read first (design principles, or the README that indexes them). |
 | `remote` | no | the one remote whose URL points at `repo` | Name of that remote; set it only when zero or several match. |
 | `gate_targeted` | no | -- | The starting point of each PR's targeted command, the task gate in place of `gate_task` (`develop.md`, Pass the gates). It selects the tests the change itself reaches. A project with no selector script sets it to its plain test runner, keeping `gate_task`'s exclusions. Runs from a worktree's root; exit 0 is a pass. A regression it misses still meets the batch gate before landing. |
 | `gate_base_update` | no | -- | `true` or `false`, written unquoted: the parser keeps quotes, so `"true"` is a problem, as is `true` without `gate_targeted`. With `true`, a PR that already passed `gate_task` and is gated again only because its base moved runs its targeted command instead (`develop.md`, Pass the gates), and a batch of such PRs runs their targeted commands in place of `gate_task` (`land.md`, Land a batch); `batch.py gate` decides, falling back to `gate_task`, and every narrowed run is recorded on the PR. A regression only `gate_task` would catch in the merged tree can then land, so set `gate_post_land` beside it. Together with `landing_lock`, `true` turns the short window on (below). |
 | `never_touch` | no | -- | Repositories agents never write to (comma-separated), typically the upstream. |
-| `gate_post_land` | no | -- | A gate run once on `integration_branch` after a `run` lands work, judged as a delta (`land.md`, After landing). It never holds a landing, so a change only it covers can land broken; slow tests and tests needing a scarce resource usually go here. A project that runs that gate on its own schedule (daily, say) leaves it unset. In the short window (below), it replaces `gate_task` on the landed tip, so it must cover everything `gate_task` does; unset, `gate_task` runs there. `gate_wave` is its deprecated alias: it still loads, with a warning, and setting both in one file is a problem. |
+| `gate_post_land` | no | -- | A gate run once on `integration_branch` after a `run` lands work, judged as a delta (`land.md`, After landing). It never holds a landing, so a change only it covers can land broken; slow tests and tests needing a scarce resource usually go here. A project that runs that gate on its own schedule (daily, say) leaves it unset. In the short window (below), it is optional too. Set, it runs on the landed tip and finds sooner what the targeted commands miss. Unset, nothing runs after a landing: each batch gate runs on the current tip, so it also tests what landed before it, and that is what such a project relies on. `gate_wave` is its deprecated alias: it still loads, with a warning, and setting both in one file is a problem. |
 | `new_tests_dir` | no | -- | Where a task's new tests go. |
 | `import_check` | no | -- | Command printing where the project's package resolves from, run in each tree. |
 | `worktree_root` | no | `<main worktree>-worktrees`, beside it | Parent of the per-task worktrees. |
 | `publish_language` | no | `English` | Language of everything published to GitHub. |
 | `conversation_language` | no | the owner's own language | Language agents use with the owner, never between agents. |
 | `max_tasks` | no | `5` | Tasks in flight, as `SKILL.md` (run, One pass, step 4) defines it; agents in flight are at most twice this. |
-| `gate_jobs` | no | `max_tasks`'s value | Gates run at once when a red batch gates each PR alone (`land.md`, Land a batch). In the short window (below), the full and post-land gates run at once per machine: set it in each machine's local file, and split the number between two checkouts on one machine. |
+| `gate_jobs` | no | `max_tasks`'s value | Gates run at once when a red batch gates each PR alone (`land.md`, Land a batch). In the short window (below), full gates run at once per machine, the post-land gate counted in: set it in each machine's local file, and split the number between two checkouts on one machine. |
 | `split_loc` | no | `1000` | A task estimated above this many lines, tests included, is decomposed. |
 | `landing_lock` | no | -- | A branch on `remote`, such as `agent-team/landing-lock`, that `land.py` and `batch.py` hold as a lock while they land, so no other run on any machine lands on `integration_branch` meanwhile. A run refused it lands nothing that pass (exit 6). Unset, no lock is taken. Together with `gate_base_update: true`, it turns the short window on (below). |
-| `landing_lock_hours` | no | `2` | Age after which another run takes the landing lock over, its holder presumed dead. Raise it above the longest landing window, gate included. In the short window (below), raise it above the post-land gate's length too: a post-land gate pending longer is presumed dead. |
+| `landing_lock_hours` | no | `2` | Age after which another run takes the landing lock over, its holder presumed dead. Raise it above the longest landing window, gate included. In the short window (below), raise it above the post-land gate's length too: a post-land gate pending longer is presumed dead. Each full or post-land gate must also finish within the longest background timeout of the tool that runs it, since one that times out is red. |
 | `task_label` | no | -- | When set, only open issues with this label are in the pool; when absent, every open issue in `repo` is. |
 | `prose_tests` | no | -- | Test files that pin prose by design (comma-separated globs, relative to the repository root); "Prose is not a test subject" (`rules.md`) does not apply to them. |
 | `test_files` | no | a `test`, `tests` or `__tests__` directory in the path, or a name matching `test_*`, `*_test.*`, `*.test.*` or `*.spec.*` | Files `line_count.py` counts as test lines (comma-separated globs, relative to the repository root, `*` matching `/` too); every other file counts as code. |
@@ -55,16 +55,15 @@ still in an unlanded PR (`--ref <remote>/<PR branch>`).
 unset, nothing marked "short window" in these docs applies. In it no full
 gate runs while the landing lock is held:
 
-- `gate_task` runs at each PR's head, outside the lock.
+- `gate_task` runs outside the lock, once per batch of approved PRs merged
+  onto the current tip.
 - Inside the lock, a batch runs only its PRs' targeted commands, each the
-  PR's own tests (`develop.md`, Pass the gates). `gate_targeted` then says
-  how those tests run, not which.
-- After a landing, `gate_post_land`, else `gate_task`, runs on the tip. The
-  branch can be red until it finds a regression the targeted commands missed.
+  PR's own tests and any a red gate named (`develop.md`, Pass the gates).
+  `gate_targeted` then says how those tests run, not which.
+- After a landing, `gate_post_land` runs on the tip when it is set.
 
-The full gate and the post-land gate run in the background, so each must
-finish within the longest background timeout of the tool that runs it: a
-gate that times out is red.
+The branch can be red until one of those gates finds a regression that the
+targeted commands missed.
 
 ## Drafting a missing or broken overlay
 

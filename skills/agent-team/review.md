@@ -41,13 +41,9 @@ the developer's tree, and run `<import_check>` there when it is set.
   `<gate_base_update>` `true`; `overlay.md`, The short window) is judged by
   its narrower scope instead (`develop.md`, Pass the gates): the tests the
   PR adds or modifies, or the one closest existing test when there are none,
-  plus, for a reland, the tests its `Reverted:` comment names. One that
-  selects more blocks, as one that selects less does, and so does one that
-  contains `<gate_task>`: the command runs while the landing lock is held.
-- **A red full gate, in the short window**: `Full gate failed @ <head>:
-  <tests>.` in the thread blocks, unless a later round comment names that
-  head. The orchestrator posts it, and gates the head again only after such
-  a comment.
+  and, once the PR has a full pass, those a red gate's `REQUEST CHANGES`
+  named. One that selects more blocks, as one that lacks any of these does,
+  and so does one that contains `<gate_task>`.
 - **A base update**, with `<gate_base_update>` set to `true`: a delta
   whose only new commits merge the base in needs, in place of the task
   gate report, the round comment's line for the `gate` that `batch.py
@@ -56,7 +52,7 @@ the developer's tree, and run `<import_check>` there when it is set.
   missing or failed is blocking. In the short window it needs instead the
   targeted command's report, green at the head, in that ``Narrowed gate
   passed`` line or in the PR body's `## Testing`. A full gate not yet run
-  is not a finding: the orchestrator runs it.
+  is not a finding: the orchestrator runs it on a batch of approved PRs.
 - **A spike** (`spike.md`) lands nothing, so the task gate and the new-test
   gate do not apply. Gate 3 is a reproduction, in every review, a delta
   review included: run the command the PR body's `## Testing` states,
