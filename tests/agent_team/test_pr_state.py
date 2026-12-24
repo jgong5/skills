@@ -1,4 +1,5 @@
 import json
+import threading
 
 import pytest
 
@@ -368,6 +369,31 @@ def test_a_head_carrying_commits_of_a_pr_closed_unmerged_is_held_until_a_ruling(
     fake_gh.pr = make_pr([approve])
     s = pr_state.state(7, "me/proj")
     assert s["turn"] == "land" and s["holds"] == []
+
+
+def test_closed_prs_are_asked_at_the_same_time_and_a_failed_call_still_ends_the_run(fake_gh, monkeypatch):
+    fake_gh.closed = [{"number": n, "closedAt": "2026-01-03T00:00:00Z", "headRefName": f"task-{n}"}
+                      for n in (3, 4, 5)]
+    fake_gh.api = {"repos/me/proj/pulls/3/commits": HEAD + "\n", "repos/me/proj/pulls/4/commits": "a5a5a51\n",
+                   "repos/me/proj/pulls/5/commits": HEAD + "\n"}
+    together = threading.Barrier(3, timeout=10)  # breaks when the calls come one after another
+
+    def gh(args, check=True):
+        if args[0] == "api":
+            together.wait()
+        return fake_gh(args, check)
+    monkeypatch.setattr(pr_state, "gh", gh)
+    holds = pr_state.state(7, "me/proj")["holds"]
+    assert [h for h in holds if "closed unmerged" in h] == [
+        "contains commits of #3, closed unmerged", "contains commits of #5, closed unmerged"]
+
+    def failing(args, check=True):
+        if args[0] == "api" and "/4/" in args[2]:
+            raise SystemExit("gh api failed")
+        return fake_gh(args, check)
+    monkeypatch.setattr(pr_state, "gh", failing)
+    with pytest.raises(SystemExit, match="gh api failed"):
+        pr_state.state(7, "me/proj")
 
 
 def test_closed_commits_the_base_has_or_a_closed_pr_on_the_same_branch_hold_nothing(fake_gh):
