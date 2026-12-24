@@ -59,6 +59,7 @@ import argparse
 import json
 import re
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 
 # Each label's name, then its old name, still read for one version. LABEL
 # holds every turn: agent-team/ruling holds for a ruling agent as
@@ -159,9 +160,11 @@ def state(number, repo=None, equivalent=None):
                             "--json", "number,closedAt,headRefName", "--limit", "1000", *r])) if first else []
     lifted = entries[ruled][0] if ruled >= 0 else ""
     own = {c["oid"] for c in pr["commits"]}
-    orphaned = [f"contains commits of #{a['number']}, closed unmerged" for a in closed
-                if a["number"] != pr["number"] and a["headRefName"] != pr["headRefName"]
-                and a["closedAt"] > lifted and contains_commits_of(a["number"], own, repo)]
+    asked = [a["number"] for a in closed if a["number"] != pr["number"]
+             and a["headRefName"] != pr["headRefName"] and a["closedAt"] > lifted]
+    with ThreadPoolExecutor(8) as pool:  # one gh call for each PR closed since the first commit: dozens on an old PR
+        found = list(pool.map(lambda n: contains_commits_of(n, own, repo), asked))
+    orphaned = [f"contains commits of #{n}, closed unmerged" for n, hit in zip(asked, found) if hit]
     holds += orphaned
     verdict = None
     if verdicts:
