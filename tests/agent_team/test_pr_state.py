@@ -1,5 +1,5 @@
 import json
-import threading
+import re
 
 import pytest
 
@@ -30,10 +30,15 @@ ROUND = comment("2026-01-05T00:00:00Z", "Round 2 pushed c0ffee1.")
 def fake_gh(monkeypatch):
     """Serve `gh pr view` from .pr, `gh issue view N` from .issues[N] (labels) and .claims[N]
     (comment bodies, by default a claim naming task-7, by a .claimant), the open auto umbrellas from .umbrellas,
-    `gh pr list` from .closed and `gh api PATH` from .api[PATH]."""
+    `gh pr list` from .closed and `gh api PATH` from .api[PATH], which the query for closed PRs' commits reads too."""
     class Fake:
         pr, issues, closed, api, claims, umbrellas = make_pr(), {}, [], {}, {}, []
         claimant = "OWNER"
+
+        def commits(self, n):
+            shas = self.api[f"repos/me/proj/pulls/{n}/commits"].split()
+            return {"number": n, "commits": {"totalCount": len(shas),
+                                             "nodes": [{"commit": {"oid": s}} for s in shas[:100]]}}
 
         def __call__(self, args, check=True):
             if args[:2] == ["pr", "view"]:
@@ -48,6 +53,9 @@ def fake_gh(monkeypatch):
                 return json.dumps(self.umbrellas)
             if args[:2] == ["pr", "list"]:
                 return json.dumps(self.closed)
+            if args[:2] == ["api", "graphql"]:
+                return json.dumps({"data": {"repository": {f"p{n}": self.commits(int(n)) for n in re.findall(
+                    r"pullRequest\(number: (\d+)\)", args[-1])}}})
             if args[0] == "api":
                 return self.api[next(a for a in args[1:] if a.startswith("repos/"))]
             raise AssertionError(args)
@@ -371,24 +379,27 @@ def test_a_head_carrying_commits_of_a_pr_closed_unmerged_is_held_until_a_ruling(
     assert s["turn"] == "land" and s["holds"] == []
 
 
-def test_closed_prs_are_asked_at_the_same_time_and_a_failed_call_still_ends_the_run(fake_gh, monkeypatch):
+def test_closed_prs_are_asked_in_one_query_and_a_failed_call_still_ends_the_run(fake_gh, monkeypatch):
     fake_gh.closed = [{"number": n, "closedAt": "2026-01-03T00:00:00Z", "headRefName": f"task-{n}"}
-                      for n in (3, 4, 5)]
-    fake_gh.api = {"repos/me/proj/pulls/3/commits": HEAD + "\n", "repos/me/proj/pulls/4/commits": "a5a5a51\n",
-                   "repos/me/proj/pulls/5/commits": HEAD + "\n"}
-    together = threading.Barrier(3, timeout=10)  # breaks when the calls come one after another
+                      for n in range(100, 160)]
+    fake_gh.api = {f"repos/me/proj/pulls/{n}/commits": "a5a5a51\n" for n in range(100, 160)}
+    fake_gh.api["repos/me/proj/pulls/101/commits"] = fake_gh.api["repos/me/proj/pulls/159/commits"] = HEAD + "\n"
+    # More commits than one page of the query holds: this PR alone is asked for again.
+    fake_gh.api["repos/me/proj/pulls/120/commits"] = "a5a5a51\n" * 100 + HEAD + "\n"
+    asked = []
 
     def gh(args, check=True):
         if args[0] == "api":
-            together.wait()
+            asked.append(args[1])
         return fake_gh(args, check)
     monkeypatch.setattr(pr_state, "gh", gh)
     holds = pr_state.state(7, "me/proj")["holds"]
     assert [h for h in holds if "closed unmerged" in h] == [
-        "contains commits of #3, closed unmerged", "contains commits of #5, closed unmerged"]
+        f"contains commits of #{n}, closed unmerged" for n in (101, 120, 159)]
+    assert asked == ["graphql", "--paginate", "graphql"]
 
     def failing(args, check=True):
-        if args[0] == "api" and "/4/" in args[2]:
+        if args[0] == "api":
             raise SystemExit("gh api failed")
         return fake_gh(args, check)
     monkeypatch.setattr(pr_state, "gh", failing)

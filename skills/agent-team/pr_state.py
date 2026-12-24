@@ -59,7 +59,6 @@ import argparse
 import json
 import re
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
 
 # Each label's name, then its old name, still read for one version. LABEL
 # holds every turn: agent-team/ruling holds for a ruling agent as
@@ -116,11 +115,24 @@ def thread(pr):
     return sorted(entries)
 
 
-def contains_commits_of(number, commits, repo=None):
-    """Whether PR `number` has a commit among `commits`, a set of shas."""
-    api = f"repos/{repo or '{owner}/{repo}'}"
-    return not commits.isdisjoint(
-        gh(["api", "--paginate", f"{api}/pulls/{number}/commits", "--jq", ".[].sha"]).split())
+def carrying(numbers, commits, repo=None):
+    """The PRs among `numbers` that have a commit among `commits`, a set of shas.
+
+    One query asks for 50 PRs: GitHub refuses many reads of PR commits at the same time (HTTP 429)."""
+    owner, name = (repo or "{owner}/{repo}").split("/")
+    found = []
+    for i in range(0, len(numbers), 50):
+        fields = " ".join(f"p{n}: pullRequest(number: {n}) {{ number commits(first: 100) {{ totalCount nodes "
+                          "{ commit { oid } } } }" for n in numbers[i:i + 50])
+        query = f"query($owner: String!, $name: String!) {{ repository(owner: $owner, name: $name) {{ {fields} }} }}"
+        prs = json.loads(gh(["api", "graphql", "-F", f"owner={owner}", "-F", f"name={name}", "-f", f"query={query}"]))
+        for pr in prs["data"]["repository"].values():
+            shas = [c["commit"]["oid"] for c in pr["commits"]["nodes"]]
+            if pr["commits"]["totalCount"] > 100:
+                shas = gh(["api", "--paginate", f"repos/{owner}/{name}/pulls/{pr['number']}/commits", "--jq", ".[].sha"]).split()
+            if not commits.isdisjoint(shas):
+                found.append(pr["number"])
+    return found
 
 
 def state(number, repo=None, equivalent=None):
@@ -162,9 +174,7 @@ def state(number, repo=None, equivalent=None):
     own = {c["oid"] for c in pr["commits"]}
     asked = [a["number"] for a in closed if a["number"] != pr["number"]
              and a["headRefName"] != pr["headRefName"] and a["closedAt"] > lifted]
-    with ThreadPoolExecutor(8) as pool:  # one gh call for each PR closed since the first commit: dozens on an old PR
-        found = list(pool.map(lambda n: contains_commits_of(n, own, repo), asked))
-    orphaned = [f"contains commits of #{n}, closed unmerged" for n, hit in zip(asked, found) if hit]
+    orphaned = [f"contains commits of #{n}, closed unmerged" for n in carrying(asked, own, repo)]
     holds += orphaned
     verdict = None
     if verdicts:
