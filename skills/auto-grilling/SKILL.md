@@ -1,6 +1,11 @@
 ---
 name: auto-grilling
-description: Grills a plan by answering every question itself with its recommended answer, logs each decision to a <topic>.grill.md, and stops once, at a final action menu (write a document, write code, /agent-team plan, revise, end). User-invoked: /auto-grilling <plan text | file path>, or $auto-grilling:auto-grilling in Codex.
+description: >-
+  Grills a plan by answering every question itself with its recommended
+  answer, logs each decision to a <topic>.grill.md, and stops once, at a
+  final action menu (write a document, write code, /agent-team plan, revise,
+  end). User-invoked: /auto-grilling <plan text | file path>, or
+  $auto-grilling:auto-grilling in Codex.
 disable-model-invocation: true
 ---
 
@@ -160,8 +165,8 @@ fails on its first step:
   or `codex plugin list` shows an enabled plugin that ships it, or the
   project or home directory has an `agent-team/SKILL.md` in a skill
   directory that harness reads (`.claude/skills` for Claude Code,
-  `.agents/skills` for Codex, either `.dsh/skills` or `.agents/skills` for
-  dsh). The session's skill list cannot tell you, since user-invoked skills
+  `.agents/skills` or `~/.codex/skills` for Codex, `.dsh/skills` or
+  `.agents/skills` for dsh). The session's skill list cannot tell you, since user-invoked skills
   are hidden from it.
 
 Run these the way the project's `AGENTS.md` or `CLAUDE.md` says to run

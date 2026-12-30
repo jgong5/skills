@@ -17,8 +17,8 @@ its skills to load. Confirm with `claude plugin list`.
 ## Codex and dsh
 
 Tested with Codex 0.180.0 and dsh 0.4.0-rc.2; older versions are not
-supported. `agent-team` installs in both, but its `run` and `auto` modes still
-need Claude Code.
+supported. `agent-team` installs in both, but running it still needs Claude
+Code; the other skills work in all three.
 
 ### Codex
 
@@ -40,8 +40,8 @@ turn descriptions on in `~/.codex/config.toml`:
 omit_skill_descriptions = false
 ```
 
-To update, run `codex plugin marketplace upgrade jgong5`, then `codex plugin
-add <bundle>@jgong5` again.
+To update every installed bundle, run `codex plugin marketplace upgrade
+jgong5`.
 
 ### dsh
 
@@ -393,7 +393,7 @@ tests/
   kernel_perf/           # pytest suite for the bank model and the probe
   agent_team/            # pytest suite for agent-team's scripts
   gh_prose/              # pytest suite for the lint, over real samples
-  test_openai_yaml.py    # Codex and SKILL.md agree on who may invoke a skill
+  test_skill_frontmatter.py  # every harness reads the same frontmatter
 ```
 
 Skills live flat under `skills/`; nothing on disk records which bundle a skill

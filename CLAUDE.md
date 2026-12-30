@@ -84,10 +84,13 @@ the rest: every installed skill's description costs context in every session.
   rather than a trigger, and costs no context. `kernel-perf` and `gh-prose`
   omit it and fire automatically. dsh reads the key too; Codex ignores it, so
   each such skill also ships `agents/openai.yaml` with
-  `allow_implicit_invocation: false`. `tests/test_openai_yaml.py` keeps the
-  two together.
-- One copy of a skill serves every harness, so its prose names an action
+  `allow_implicit_invocation: false`.
+  `tests/test_skill_frontmatter.py` keeps the two together, and keeps the
+  frontmatter valid YAML: dsh drops a skill whose frontmatter is not, with
+  only a log line, while Claude Code and Codex load it.
+- One copy of a skill serves every harness, so new prose names an action
   ("ask in the report", "a question tool"), not one harness's tool.
+  `agent-team` does not follow this everywhere yet.
 - Companion `.md` files (`ablation.md`, `develop.md`, `review.md`, ...) are
   read on demand, one per phase or topic, to keep the always-loaded
   `SKILL.md` small.
