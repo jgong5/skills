@@ -199,8 +199,10 @@ one waiting on `Dispatch for me:` still counts as running on its item. After a
 context compaction, reread this file and `harness.md` before the next pass.
 
 1. **Read the pool**: the open issues in scope (Scope). Open the pass by
-   naming the argument and the issues it resolves to, and touch no other. For
-   each, read its comments and its `Depends on #N` lines and check delivery
+   naming the argument, the issues it resolves to, and the open PRs that
+   deliver one of those. Every step below means these issues and PRs only: any
+   other open PR is another session's, whatever its turn says. For each issue,
+   read its comments and its `Depends on #N` lines and check delivery
    (`rules.md`).
    Classify it:
    - **held** -- `agent-team/need-human` or `agent-team/ruling` on it;
@@ -248,9 +250,9 @@ context compaction, reread this file and `harness.md` before the next pass.
    unlock <its sha>` (`land.md`, Landing lock), report the holder and time
    the exit printed, and go on. In the short window, Land and gate (below)
    says what this step lands, and which gates it starts.
-3. **Review.** Dispatch a reviewer (below) for each PR whose turn is
+3. **Review.** Dispatch a reviewer (below) for each PR in scope whose turn is
    `reviewer` and that has no agent of yours running on it.
-4. **Develop.** Dispatch the PR's developer for each PR whose turn is
+4. **Develop.** Dispatch the PR's developer for each PR in scope whose turn is
    `developer` and that has no agent of yours running on it. Dispatch a
    developer, told the issue is already claimed, for each in-progress
    issue with a `Claimed` comment, no own PR open and no agent of
@@ -421,7 +423,8 @@ keeps and deletes it, and how the run ends where there is none.
 One background agent per role per item (`harness.md`, Dispatch), so at most `2 x <max_tasks>`
 developers and reviewers run, beside planners, acceptors and ruling agents.
 Review throughput, not the DAG, is what caps concurrency. Give each
-agent no prose of your own about how to work; hand it:
+agent no prose of your own about how to work, and never tell it to load this
+skill, which is the orchestrator's; hand it:
 
 - as the prompt's first line, the run-location constraints the project's
   instruction files state, quoted verbatim: an

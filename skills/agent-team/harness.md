@@ -192,9 +192,9 @@ the session, or interrupting the turn, ends the wait.
   that its target is this session, because the list holds other sessions' tasks too and two
   repositories' runs can share a prompt. Touch no other task. A final report
   deletes it with `schedule_edit`. It outlives the session, unlike a check in
-  Claude Code: say in the first report that closing the session does not stop
-  the run, that deleting the task does, and that nothing fires while the dsh
-  host is down.
+  Claude Code. Say in the first report that closing the session, or stopping
+  dsh, only pauses the run: the task fires again once dsh is back, beside any
+  new run on the same issues. Deleting the task is what ends it.
 - **The check**, without `schedule_create` (headless, one task per process):
   there is none, so a quiet pass with open issues ends as "Without a check"
   says. Wait in the turn while agents or gates run, since the process exits
