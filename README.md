@@ -17,8 +17,7 @@ its skills to load. Confirm with `claude plugin list`.
 ## Codex and dsh
 
 Tested with Codex 0.180.0 and dsh 0.4.0-rc.2; older versions are not
-supported. `agent-team` installs in both, but running it still needs Claude
-Code; the other skills work in all three.
+supported.
 
 ### Codex
 
@@ -58,6 +57,25 @@ ln -s ~/jgong5-skills/skills/{agent-team,gh-prose,auto-grilling,kernel-perf} ~/.
 Type `/<skill>`, such as `/auto-grilling <plan>`. `git pull` in the clone
 updates every linked skill. Codex also reads `~/.agents/skills`, so linking
 there instead would show it each skill twice.
+
+### agent-team outside Claude Code
+
+| | How a waiting `run` keeps going | It stops when |
+| --- | --- | --- |
+| Claude Code | a scheduled check in the session | you close the session |
+| Codex | one long turn that sleeps between passes | you interrupt the turn or close the session |
+| dsh, web app | a scheduled task that messages the session, while the dsh host runs | you delete the task, or the run finishes |
+| dsh, headless | it does not: it works until nothing is left to do now, then says to run it again | that report |
+
+A `run` pushes, commits and creates worktrees beside your repository, which the
+sandboxes of Codex and dsh refuse by default. It checks this before it claims
+anything and names the setting to change;
+[`harness.md`](skills/agent-team/harness.md) lists them. Codex allows 4 agents
+at once by default, the run itself included; raise `max_threads` under
+`[agents]` in `~/.codex/config.toml` to use a `max_tasks` above 1 fully.
+
+Runs in different harnesses can work on one project at the same time, as long
+as their scopes do not overlap.
 
 ## amd-gpu
 
@@ -382,7 +400,7 @@ covers this whole repo -- only run it once you want none of them installed.
 skills/
   kernel-perf/           # SKILL.md + ablation.md, modelling.md,
                          # bank_model.py, probe_roofline.py
-  agent-team/            # SKILL.md + rules.md, overlay.md, plan.md,
+  agent-team/            # SKILL.md + rules.md, harness.md, overlay.md, plan.md,
                          # develop.md, review.md, land.md, verdict.md,
                          # advise.md, triage.md, verify.md, auto.md,
                          # design.md, design-review.md, spike.md, ruling.md,

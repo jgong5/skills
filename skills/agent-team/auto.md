@@ -201,7 +201,11 @@ covers the values as last shown.
 
 ## 6. Publish and hand over
 
-In this order, linting every GitHub text with `gh-prose` first:
+Run the permission checks first (`harness.md`), with the `<worktree_root>` the
+approved overlay resolves to. A project with no checkout yet has no `.git` to
+check: run the first line, and the third on the directory the clone goes in,
+then all three once step 1 has made the clone. Then, in this order, linting every GitHub text
+with `gh-prose` before it is posted:
 
 1. **Set up the environment** for the case. The overlay goes where the
    branch, or the branch a new line starts from, already has one, else in

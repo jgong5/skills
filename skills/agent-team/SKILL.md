@@ -33,21 +33,30 @@ and its orchestrator are different agents, which is what makes an
 APPROVE mean something.
 
 A `/agent-team` prompt, typed by the owner or fired by the check (The
-check), has already loaded this file: run it from here. Never call the
-Skill tool for agent-team. The skill is user-invoked, so the tool refuses,
-and its refusal ("ask the user to run it") would stop a run the owner
-already started.
+check), has already loaded this file: run it from here, and never load
+agent-team again through a tool.
+
+**Before anything else, write down the mode and the argument of that prompt,
+word for word**, such as `run`, argument `#63`, or `run`, no argument. The
+prompt comes before this long file and is easily lost behind it, and a `run`
+that forgets its argument takes the whole pool, other sessions' issues
+included. Only a prompt with nothing after `run` has no argument.
+
+These docs name actions, such as dispatching or waiting, and `harness.md` says
+how Claude Code, Codex and dsh each do them.
 
 ## Paths and commands
 
 - `<skill-dir>` -- the directory holding this `SKILL.md`, its companion docs
-  and its scripts. Installed as a plugin it is
-  `${CLAUDE_PLUGIN_ROOT}/skills/agent-team`; resolve the real path rather than
-  guessing.
+  and its scripts: `${CLAUDE_PLUGIN_ROOT}/skills/agent-team` if that exists,
+  otherwise the directory this file was read from. Resolve the real path
+  rather than guessing.
 - Run git, `gh` and this skill's scripts the way the project's instruction
   files (`rules.md`) say (a container wrapper, a virtualenv); plainly where
   they say nothing. Read them before Step 0's first command.
 - `<key>` anywhere in these docs is a value from the project's overlay.
+- `gh-prose` is `<skill-dir>/../gh-prose/SKILL.md`. Read it there, since not
+  every harness offers it to you as a skill.
 
 ## Step 0 -- Load (every mode)
 
@@ -60,7 +69,10 @@ already started.
    (`land.md`), and reread both lines every pass, so the run switches when
    #P lands. Exit 0 prints the resolved keys as JSON, and any warning, such
    as a deprecated key, on stderr: pass each warning to the owner in your
-   first report. Exit 1 prints every problem: in `plan` and `run`, read
+   first report. The printed values are the ones in force, the local file's
+   already applied: never take a key from the two files themselves, where a
+   local value that differs from the overlay's is an override, not a conflict.
+   Exit 1 prints every problem: in `plan` and `run`, read
    `overlay.md` and draft the overlay with the owner, and go no further
    until it loads clean;
    `status` continues on whatever resolved; `verdict`, `advise` and
@@ -80,7 +92,10 @@ already started.
    The scripts read the old names too, for one version. In the short window
    (`overlay.md`, The short window), also create `agent-team/stop-landing`
    and `agent-team/high-priority`.
-4. Note whether the `ponytail` and `ponytail-review` skills are installed. If
+4. Read `harness.md`: Permissions and your harness's section. In `run`, and in
+   `auto` before its first change (`auto.md`, step 6), run the permission
+   checks and stop where one fails.
+5. Note whether the `ponytail` and `ponytail-review` skills are installed. If
    not, say so once in your first report; developers and reviewers then skip
    them.
 
@@ -90,6 +105,11 @@ already started.
 labels and PRs. It has no fixed syntax: read it as the owner wrote it.
 Resolve it again every pass, so an issue that gains a named label joins.
 
+- **An argument of nothing but numbers** means those issues and PRs and no
+  others, except what an auto umbrella among them brings in and a red branch's
+  issue this run found (both below). Once all of these are closed, the next
+  quiet pass gives the final report, however much ready work the pool holds;
+  ask nobody whether to take it.
 - **No argument** means the whole pool: every open issue in `<repo>`,
   restricted to `<task_label>` when set, except auto umbrellas and their
   issues, which belong to the umbrella's own run.
@@ -180,14 +200,25 @@ alone. Do not wrap `run` in `/loop`: it schedules itself (The check).
 
 ### One pass
 
-Every pass starts by replacing the check (The check, below), then stops
-(`TaskStop`) each agent of yours whose final report has arrived: a
-background task it armed and never stopped keeps it live, and a live agent
-can hold a headless check, as seen on the SDK. An agent counts as running
-only until its final report.
+Every pass starts by setting up the check (`harness.md`), then stops
+(`harness.md`) each agent of yours whose final report has arrived but that
+still counts as live. An agent counts as running only until its final report;
+one waiting on `Dispatch for me:` still counts as running on its item. After a
+context compaction, reread this file and `harness.md` before the next pass.
 
-1. **Read the pool**: the open issues in scope (Scope). For each, read its
-   comments and its `Depends on #N` lines and check delivery (`rules.md`).
+1. **Read the pool**: the open issues in scope (Scope). When the argument
+   is nothing but numbers, none an auto umbrella, read each with `gh issue
+   view` or `gh pr view` and do not list the repository's issues, except, in
+   the short window, those labeled `agent-team/high-priority` or
+   `agent-team/stop-landing`: a list invites the rest of the pool into the
+   scope, in this pass or a later one.
+   Open the pass by naming the argument, the issues it resolves to with any
+   red branch's issue this run found, and the PRs in scope: the open ones that
+   deliver one of those issues, those the argument names, and an umbrella's
+   `Overlay:` PR. Every step below means these only, except that a batch gate
+   also takes the PRs below one in its stack: any other open PR is another
+   session's, whatever its turn says. For each issue, read its comments and
+   its `Depends on #N` lines and check delivery (`rules.md`).
    Classify it:
    - **held** -- `agent-team/need-human` or `agent-team/ruling` on it;
    - **backlog** -- `agent-team/backlog` on it: never claimed, until the
@@ -234,9 +265,9 @@ only until its final report.
    unlock <its sha>` (`land.md`, Landing lock), report the holder and time
    the exit printed, and go on. In the short window, Land and gate (below)
    says what this step lands, and which gates it starts.
-3. **Review.** Dispatch a reviewer (below) for each PR whose turn is
+3. **Review.** Dispatch a reviewer (below) for each PR in scope whose turn is
    `reviewer` and that has no agent of yours running on it.
-4. **Develop.** Dispatch the PR's developer for each PR whose turn is
+4. **Develop.** Dispatch the PR's developer for each PR in scope whose turn is
    `developer` and that has no agent of yours running on it. Dispatch a
    developer, told the issue is already claimed, for each in-progress
    issue with a `Claimed` comment, no own PR open and no agent of
@@ -273,22 +304,18 @@ only until its final report.
 **An escalation holds its item, never the run.** Post the ruling request
 with the item's label (`rules.md`, Escalations), name it in your
 next report, and continue the pass. A `run` never asks through a
-question tool (`AskUserQuestion`), even when every item is held: its
+question tool, even when every item is held: its
 dialog holds the session until answered, so no check fires and no
 finished agent's result is read. Ask in the report's text instead; the
 owner answers there or on GitHub, and the next pass reads either.
 
-Every pass ends by stopping its timer if it still runs (`TaskStop`). If
-agents of yours are still running, or, in the short window, a gate of yours
-is under way (Land and gate), whatever the pass landed or dispatched, start
-a fresh timer, a `sleep` of `<check_minutes>` minutes through Bash
-`run_in_background`, and wait: the
-first of them to finish or the timer's exit runs the next full pass. Give the
-call a `timeout` five minutes above the sleep: the tool's default ends a
-background command at 30 minutes. The
-timer wakes the run while its agents run, because a headless session's
-check may not fire then (The check). Whichever of check and timer woke the
-pass, the fresh timer restarts the wait and can hold a headless check.
+If agents of yours are still running, or, in the short window, a gate of yours
+is under way (Land and gate), whatever the pass landed or dispatched, the pass
+ends by **waiting** (`harness.md`): the first of them to finish, or
+`<check_minutes>` minutes, runs the next full pass. When none is, a pass that
+landed or dispatched anything is followed by the next pass at once, and one
+that did neither is quiet (The quiet pass). Never end your turn between passes any other
+way: in some harnesses nothing would start it again.
 
 ### Land and gate
 
@@ -338,8 +365,8 @@ rc=$?; [ $rc -ne 75 ] || rc=1; exit $rc
 ```
 
 After a context compaction, the finished task's command leads back to that
-directory. From the tree's root, run this as one background Bash command, with
-the longest `timeout` that tool takes:
+directory. From the tree's root, run this as one background command
+(`harness.md`), with the longest time limit that tool takes:
 
 ```bash
 slots=$(git rev-parse --path-format=absolute --git-common-dir)/agent-team-gate
@@ -376,11 +403,12 @@ a check, so the run stays stateless across checks.
 
 1. If this invocation landed anything, run `<gate_post_land>` (`land.md`,
    After landing). Skip this in the short window: Land and gate starts it.
-2. If any in-scope issue is open, whatever its class -- held and needing a
+2. If any in-scope issue is open (Scope; not any open issue you happened to
+   read), whatever its class -- held and needing a
    brief included -- give an interim report; the check wakes the next pass.
    Otherwise give the final report -- what landed, what is held and on
-   which hold, what waits on a ruling -- delete the check (`CronList`, then
-   `CronDelete` each ID whose prompt matches), and end.
+   which hold, what waits on a ruling -- delete the check (`harness.md`), and
+   end.
 
 The interim report is a full report only when an issue's class or what it
 waits on changed since this session's last report, or that report is not
@@ -400,34 +428,20 @@ report.
 
 ### The check
 
-The check is a recurring `CronCreate` every `<check_minutes>` minutes, the
-first at minute 7 modulo `<check_minutes>` -- `7,37 * * * *` at the default 30,
-`7,22,37,52 * * * *` at 15, `2,7,12,...,57 * * * *` at 5 -- whose prompt
-is `/agent-team run <argument>`, the original argument verbatim. It wakes
-the run when nothing of its own will: a ruler on another account cannot
-reach this session, and GitHub is what both share. Every check runs a full
-pass, with no cheaper pre-check. Claude Code expands the fired prompt into
-this file. If a fire arrives as bare text instead, read
-`<skill-dir>/SKILL.md` and run the pass; never call the Skill tool for it.
-
-At the start of every pass, replace it: `CronList` and note the IDs whose
-prompt matches, `CronCreate` the new one, then `CronDelete` the noted IDs.
-Create before delete, so a check always exists. Replacing it every pass
-keeps a recurring job from reaching its 7-day expiry, whose final fire
-would otherwise see itself pending and recreate nothing. A check lives
-only in the session that scheduled it; closing the session ends the wait.
-When it fires depends on the session kind. A headless session can count
-a live background task, agent or Bash, the timer included, as busy and not
-fire its check while one runs: seen on the SDK, while `claude -p` with
-`stream-json` has fired a check past a live Bash task. An interactive
-session fires it between turns, so a busy turn delays it.
+The check runs the next full pass `<check_minutes>` minutes after a quiet one.
+It wakes the run when nothing of its own will: a ruler on another account
+cannot reach this session, and GitHub is what both share. Every check runs a
+full pass, with no cheaper pre-check. `harness.md` says how your harness sets,
+keeps and deletes it, and how the run ends where there is none.
 
 ### Dispatching
 
-One background agent per role per item, so at most `2 x <max_tasks>`
+One background agent per role per item (`harness.md`, Dispatch), so at most `2 x <max_tasks>`
 developers and reviewers run, beside planners, acceptors and ruling agents.
 Review throughput, not the DAG, is what caps concurrency. Give each
-agent no prose of your own about how to work; hand it:
+agent no prose of your own about how to work, beyond a note `harness.md` asks
+for, and never tell it to load this
+skill, which is the orchestrator's; hand it:
 
 - as the prompt's first line, the run-location constraints the project's
   instruction files state, quoted verbatim: an
@@ -453,6 +467,7 @@ The brief is written close to a prompt for exactly this reason: a prompt
 assembled from the issue at launch cannot drift from it, where a stored
 prompt template would.
 
-An agent that ends without reaching its doc's completion criterion is a
-finding: read what it reported, and either dispatch again with that context
+An agent that ends with `Dispatch for me:` is waiting, not done: do as
+`harness.md` says. One that ends otherwise without reaching its doc's
+completion criterion is a finding: read what it reported, and either dispatch again with that context
 or escalate.

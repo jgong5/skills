@@ -194,7 +194,8 @@ def tree_check(tip, sha, merge_base=None, expect=None):
     tree = out.splitlines()[0]
     if tree != want:
         return (f"the tip {tip[:12]} has moved: the tree that would land ({tree[:12]}) "
-                f"is not the {'gated' if expect else 'reviewed'} tree ({want[:12]})")
+                f"is not the {'gated' if expect else 'reviewed'} tree ({want[:12]}). Retrying cannot help: "
+                "gate the merged tree and land it through batch.py (land.md, Land a batch)")
     return None
 
 
