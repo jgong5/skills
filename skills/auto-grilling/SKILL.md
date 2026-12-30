@@ -1,6 +1,11 @@
 ---
 name: auto-grilling
-description: Grills a plan by answering every question itself with its recommended answer, logs each decision to a <topic>.grill.md, and stops once, at a final action menu (write a document, write code, /agent-team plan, revise, end). User-invoked: /auto-grilling <plan text | file path>.
+description: >-
+  Grills a plan by answering every question itself with its recommended
+  answer, logs each decision to a <topic>.grill.md, and stops once, at a
+  final action menu (write a document, write code, /agent-team plan, revise,
+  end). User-invoked: /auto-grilling <plan text | file path>, or
+  $auto-grilling:auto-grilling in Codex.
 disable-model-invocation: true
 ---
 
@@ -39,6 +44,11 @@ waits, the loop never does.
 over. A path is read; anything else is the plan itself. Read the code and
 documents the plan touches before the first question, because a question
 the environment can answer is not a question.
+
+`/<skill>` here is how Claude Code and dsh spell a skill command. Codex
+spells one from a plugin `$<plugin>:<skill>`, so `/agent-team plan` is
+`$agent-team:agent-team plan` there; print commands the way the user's
+harness takes them.
 
 Talk to the user in the user's language, and write `.grill.md` in it
 unless a reusing skill sets the log's language; this file stays English so
@@ -89,7 +99,7 @@ document needs, and what `/agent-team plan` needs to cut a task graph.
 
 `<topic>` is a short kebab-case name for the plan. Put the file in the
 project's git-ignored scratch directory when it has one (named in its
-`CLAUDE.md`, or an existing directory `git check-ignore` reports as
+`AGENTS.md` or `CLAUDE.md`, or an existing directory `git check-ignore` reports as
 ignored), else in the working directory. Scratch first, because the log is
 working material, not something to commit by accident.
 
@@ -128,7 +138,7 @@ own ending.
 
 Show the summary's `low` decisions, one line each, then a numbered text
 menu, recommended item first and marked as such. It is a text menu, not
-`AskUserQuestion`, because it can carry more options than that tool takes.
+a question tool, because it can carry more options than such a tool takes.
 Then wait -- this is the one stop.
 
 - **Write a document**: a design document from the summary, at a path you
@@ -151,13 +161,16 @@ fails on its first step:
 
 - `git remote -v` shows a GitHub remote;
 - `gh auth status` succeeds;
-- `agent-team` is installed: `claude plugin list` shows an enabled plugin
-  that ships it, or a `.claude/skills/agent-team/SKILL.md` exists in the
-  project or home directory. The session's skill list cannot tell you, since
-  user-invoked skills are hidden from it.
+- `agent-team` is installed for the harness you run in: `claude plugin list`
+  or `codex plugin list` shows an enabled plugin that ships it, or the
+  project or home directory has an `agent-team/SKILL.md` in a skill
+  directory that harness reads (`.claude/skills` for Claude Code,
+  `.agents/skills` or `~/.codex/skills` for Codex, `.dsh/skills` or
+  `.agents/skills` for dsh). The session's skill list cannot tell you, since user-invoked skills
+  are hidden from it.
 
-Run these the way the project's `CLAUDE.md` says to run commands (a
-container wrapper, say), plainly where it says nothing.
+Run these the way the project's `AGENTS.md` or `CLAUDE.md` says to run
+commands (a container wrapper, say), plainly where they say nothing.
 
 ## Revise
 

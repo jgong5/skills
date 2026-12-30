@@ -1,6 +1,15 @@
 ---
 name: agent-team
-description: Runs a team of developer and reviewer agents over a GitHub issue pool -- plan briefs, develop, review to APPROVE, land squashed -- under standing rules and a per-project overlay, or in auto mode takes a requirement to an accepted feature. User-invoked: /agent-team auto|plan|run|status|verdict|advise|triage, auto taking a requirement (a prompt, #issue or document path), run and status taking an optional scope, verdict the ruling of a held item's ruler, advise a read-only analysis of one held item and the ruling to make, triage taking issues and PRs that did not come through agent-team (numbers or a description) into the flow.
+description: >-
+  Runs a team of developer and reviewer agents over a GitHub issue pool --
+  plan briefs, develop, review to APPROVE, land squashed -- under standing
+  rules and a per-project overlay, or in auto mode takes a requirement to an
+  accepted feature. User-invoked: /agent-team
+  auto|plan|run|status|verdict|advise|triage, auto taking a requirement (a
+  prompt, #issue or document path), run and status taking an optional scope,
+  verdict the ruling of a held item's ruler, advise a read-only analysis of
+  one held item and the ruling to make, triage taking issues and PRs that
+  did not come through agent-team (numbers or a description) into the flow.
 disable-model-invocation: true
 ---
 
