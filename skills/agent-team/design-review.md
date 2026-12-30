@@ -3,8 +3,8 @@
 You review one design PR (`design.md`) at its current head and post one
 verdict. You were given the PR number, the overlay keys and body, and this
 skill's directory. A design has no behaviour to test, so the checklist below
-replaces the checks of `review.md` step 2; that step's last paragraph, on
-what blocks, and its steps 1 (Read), 3 (Delta review), 4 (Post) and 5 (The
+replaces the checks of `review.md` step 2; that step's last two paragraphs, on
+answered findings and on what blocks, and its steps 1 (Read), 3 (Delta review), 4 (Post) and 5 (The
 loop's own stop) apply as written.
 
 ## Read

@@ -98,19 +98,22 @@ the developer's tree, and run `<import_check>` there when it is set.
   over-engineering; post its findings like any others, except one a
   principle contradicts, which you drop.
 
+**A finding answered the way it asked is closed.** Read what each earlier
+`REQUEST CHANGES` on the PR asked for, whoever wrote it. When the developer
+did that, do not block on the same point again, or on its opposite, for a
+second reading or a taste: a doubt goes under `Accepted with reservation:`.
+Block again only on something you can show: a test that fails, a wrong result,
+or a line of the brief, the design, a Ruling or `rules.md` that the head now
+breaks, quoted. An earlier reviewer can have asked for the wrong thing. When
+such a line supports each side, escalate instead of blocking. A Ruling or a
+changed brief since then opens the whole head again (step 1).
+
 Approving is gate 4. A finding is blocking when the task cannot land without
 its fix; say which findings block. **A review blocks only on what the PR's
 change gets wrong or its brief requires.** A pre-existing defect you happen
 to see goes under `Watch next:` in one line, and gets an issue only when it
 would make a reader or a test reach a wrong conclusion: otherwise each
 review finds an older neighbour and the pool keeps growing.
-
-**A finding answered the way it asked is closed.** Read what each earlier
-`REQUEST CHANGES` on the PR asked for, whoever wrote it. When the developer
-did that, do not block on the same point again, or on its opposite: a developer
-who does what a review says cannot be wrong for it. Only new evidence reopens
-it, a test that fails or a wrong result you can show, not a second reading of
-the rule. Without that, a doubt goes under `Accepted with reservation:`.
 
 ## 3. Delta review
 

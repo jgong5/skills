@@ -139,33 +139,41 @@ An escalation is anything that needs a ruling before work continues;
 anything an agent can fix without one is a finding, and no ruler is ever
 asked about findings.
 
-**Before you escalate, try your own recommendation.** Write down the option you
-would recommend to the ruler. When all four hold, it needs no ruling: take it,
-go on, and record it under Decided with the option it beat.
+**Before you escalate, look for an answer you may give yourself.** This never
+replaces a rule, here or in a role doc, that says to escalate, to ask the
+owner or to stop: those questions are not yours. For any other, take the best
+option that does the task and passes all four of these, go on, and record it
+with the option it beat, under Decided or, in a role without a Dev record, in
+the record or report you write. Your first choice failing one is no reason to
+ask while another option passes. Escalate when none does.
 
-1. It contradicts nothing the brief, its exit criteria or the Rulings say. A
-   gap they leave -- a name, an error case, which of two equal ways -- is
-   yours to fill, the way the code beside it does: the reviewer sees the
-   choice, and it is cheap to change. A missing fact is no such gap: a price,
-   a date, a limit or a promise that people will rely on is asked, never
-   worked out.
-2. It changes no interface other code uses, even with every caller updated. It
-   stays in the brief's file set but for what the task cannot be right
-   without, such as a caller that the brief's own change would break: fix that
-   too, and record it (`develop.md`, Build).
-3. A later commit can undo it.
+1. It contradicts nothing the brief, its exit criteria, the design, the
+   requirement document, the principles, the overlay or the Rulings say. A
+   small gap they leave -- a name, an error case, which of two equal ways --
+   is yours to fill, the way the code beside it does: the reviewer sees the
+   choice, and it is cheap to change. A name you have to choose, a public one
+   too, is always small. Two gaps are not: what the feature
+   covers (whose data, which users, which cases it is for), and a missing
+   fact, a price, a date, a limit or a promise that people will rely on. Those
+   are asked, never worked out.
+2. It changes no interface other code uses beyond the change the brief itself
+   orders, even with every caller updated. It stays in the brief's file set
+   but for what the task cannot be right without, such as a caller that the
+   brief's own change would break: fix that too, and record it (`develop.md`,
+   Build).
+3. A later commit can undo it and everything that running it did. Deleted
+   data, a sent message and spent money do not come back.
 4. It relaxes no rule, gate or check. Landing without a gate, or on less of
-   it, relaxes it, whatever the reason.
+   it than `land.md` allows, relaxes it, whatever the reason.
 
 An existing test that pins the very behaviour the brief tells you to change is
 not such a check: the brief is your permission, so edit it as `develop.md`
 (Pass the gates) says. A test that shows other code breaking is one.
 
-A held item waits for a person, often for hours, so a question you can answer
-this way costs more asked than answered wrong. When one of the four fails, or
-you cannot recommend an option, escalate: that is what the ruler is for.
+A held item waits, often for hours, so a question you can answer this way
+costs more asked than answered wrong.
 
-Escalate always, in addition to the cases above, when:
+Escalate always, besides wherever these docs say so, when:
 
 - a task's code lines exceed twice its code estimate and exceed that
   estimate by more than 20 lines -- the estimate was wrong, and more effort
