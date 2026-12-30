@@ -103,9 +103,10 @@ the developer's tree, and run `<import_check>` there when it is set.
 did that, do not block on the same point again, or on its opposite, for a
 second reading or a taste: a doubt goes under `Accepted with reservation:`.
 Block again only on something you can show: a test that fails, a wrong result,
-or a line of the brief, the design, a Ruling or `rules.md` that the head now
-breaks, quoted. An earlier reviewer can have asked for the wrong thing. When
-such a line supports each side, escalate instead of blocking. A Ruling or a
+or a line of the brief, the design, the requirement document, the principles,
+the overlay, a Ruling or these docs that the head now breaks, quoted. An
+earlier reviewer can have asked for the wrong thing, and an earlier review is
+no such line. When a line supports each side, escalate instead of blocking. A Ruling or a
 changed brief since then opens the whole head again (step 1).
 
 Approving is gate 4. A finding is blocking when the task cannot land without

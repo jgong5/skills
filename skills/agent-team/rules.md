@@ -149,13 +149,13 @@ ask while another option passes. Escalate when none does.
 
 1. It contradicts nothing the brief, its exit criteria, the design, the
    requirement document, the principles, the overlay or the Rulings say. A
-   small gap they leave -- a name, an error case, which of two equal ways --
-   is yours to fill, the way the code beside it does: the reviewer sees the
-   choice, and it is cheap to change. A name you have to choose, a public one
-   too, is always small. Two gaps are not: what the feature
-   covers (whose data, which users, which cases it is for), and a missing
-   fact, a price, a date, a limit or a promise that people will rely on. Those
-   are asked, never worked out.
+   small gap they leave -- an error case, a retry count, which of two equal
+   ways -- is yours to fill, the way the code beside it does: the reviewer
+   sees the choice, and it is cheap to change. A name inside the code, such as
+   a flag, a function or a heading, is always small. Two gaps are not: what
+   the feature covers (whose data, which users, which cases it is for), and a
+   missing fact, a price, a date, an address or a promise to people. Those are
+   asked, never worked out.
 2. It changes no interface other code uses beyond the change the brief itself
    orders, even with every caller updated. It stays in the brief's file set
    but for what the task cannot be right without, such as a caller that the
