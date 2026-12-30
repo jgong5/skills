@@ -4,8 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-A Claude Code **plugin marketplace**, not an application. The product is prose:
-each skill is a `SKILL.md` (instructions Claude follows) plus companion
+A **plugin marketplace** for Claude Code that Codex and dsh (DeepSeek Harness)
+also install from, not an application. The product is prose:
+each skill is a `SKILL.md` (instructions the agent follows) plus companion
 reference docs it reads on demand, plus a few Python scripts the skill shells
 out to. Bundles ship from one marketplace entry -- `amd-gpu` (`kernel-perf`),
 `agent-team` (`agent-team`, `gh-prose`), and `auto-grilling`
@@ -62,9 +63,10 @@ makes this tree the only installed copy.
 ### Bundling is manifest-only
 
 `.claude-plugin/marketplace.json` is the sole manifest -- there is deliberately
-no `plugin.json`, because a marketplace entry with `"source": "./"`, its own
-`skills` array, and a `version` is a complete plugin definition (without
-`version`, Claude Code reports the commit SHA instead).
+no `plugin.json` and no Codex manifest (Codex reads this file), because a
+marketplace entry with `"source": "./"`, its own `skills` array, and a
+`version` is a complete plugin definition (without `version`, Claude Code
+reports the commit SHA instead).
 
 Skills live flat under `skills/`; nothing on disk records bundle membership.
 Re-bundle by editing the `skills` array, **never** by moving a skill directory
@@ -80,7 +82,12 @@ the rest: every installed skill's description costs context in every session.
 - `disable-model-invocation: true` marks a skill as user-invoked only
   (`/agent-team`, `/auto-grilling`); its description becomes human-facing
   rather than a trigger, and costs no context. `kernel-perf` and `gh-prose`
-  omit it and fire automatically.
+  omit it and fire automatically. dsh reads the key too; Codex ignores it, so
+  each such skill also ships `agents/openai.yaml` with
+  `allow_implicit_invocation: false`. `tests/test_openai_yaml.py` keeps the
+  two together.
+- One copy of a skill serves every harness, so its prose names an action
+  ("ask in the report", "a question tool"), not one harness's tool.
 - Companion `.md` files (`ablation.md`, `develop.md`, `review.md`, ...) are
   read on demand, one per phase or topic, to keep the always-loaded
   `SKILL.md` small.

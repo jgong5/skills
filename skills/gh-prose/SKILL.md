@@ -13,9 +13,9 @@ in its `rules.md`); this skill only decides how it is written. Write `none`
 for an empty section.
 
 `<skill-dir>` is the directory holding this `SKILL.md`, where
-`lint_gh_prose.py` lives. Installed as a plugin it is
-`${CLAUDE_PLUGIN_ROOT}/skills/gh-prose`; resolve the real path rather than
-guessing.
+`lint_gh_prose.py` lives: `${CLAUDE_PLUGIN_ROOT}/skills/gh-prose` if that
+exists, otherwise the directory this file was read from. Resolve the real path
+rather than guessing.
 
 ## Rules
 

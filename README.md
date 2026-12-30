@@ -1,7 +1,9 @@
-# jgong5's Claude Code skills
+# jgong5's agent skills
 
-Independent plugin bundles, installed separately. See each bundle's own
-section for what it does and how to install it.
+Independent plugin bundles, installed separately, for Claude Code, Codex and
+DeepSeek Harness (dsh). See each bundle's own section for what it does and how
+to install it in Claude Code, and [Codex and dsh](#codex-and-dsh) for the
+other two.
 
 | Bundle | Skills | What it's for |
 | --- | --- | --- |
@@ -11,6 +13,51 @@ section for what it does and how to install it.
 
 After installing a bundle, restart Claude Code (or start a new session) for
 its skills to load. Confirm with `claude plugin list`.
+
+## Codex and dsh
+
+Tested with Codex 0.180.0 and dsh 0.4.0-rc.2; older versions are not
+supported. `agent-team` installs in both, but its `run` and `auto` modes still
+need Claude Code.
+
+### Codex
+
+```bash
+codex plugin marketplace add jgong5/skills
+codex plugin add <bundle>@jgong5
+```
+
+Start a new session, then name a skill in full: `$<bundle>:<skill>`, such as
+`$auto-grilling:auto-grilling <plan>`. The short `$auto-grilling` does not
+load it.
+
+By default Codex shows the model each skill's name without its description,
+so `gh-prose` and `kernel-perf` may not start by themselves. Name them, or
+turn descriptions on in `~/.codex/config.toml`:
+
+```toml
+[features]
+omit_skill_descriptions = false
+```
+
+To update, run `codex plugin marketplace upgrade jgong5`, then `codex plugin
+add <bundle>@jgong5` again.
+
+### dsh
+
+dsh reads skills from a directory, so clone this repository and link the
+skills you want. Link both `agent-team` and `gh-prose` for the `agent-team`
+bundle, and `auto-grilling` too: `agent-team` reads its files.
+
+```bash
+git clone https://github.com/jgong5/skills.git ~/jgong5-skills
+mkdir -p ~/.dsh/skills
+ln -s ~/jgong5-skills/skills/{agent-team,gh-prose,auto-grilling,kernel-perf} ~/.dsh/skills/
+```
+
+Type `/<skill>`, such as `/auto-grilling <plan>`. `git pull` in the clone
+updates every linked skill. Codex also reads `~/.agents/skills`, so linking
+there instead would show it each skill twice.
 
 ## amd-gpu
 
@@ -287,7 +334,7 @@ claude plugin install auto-grilling@jgong5
 
 ### Requirements
 
-- Nothing beyond Claude Code: the skill ships no script.
+- Nothing beyond the harness: the skill ships no script.
 - The `/agent-team plan` menu item appears only when the project has a
   GitHub remote, `gh` is authenticated, and the `agent-team` bundle is
   installed.
@@ -339,13 +386,14 @@ skills/
                          # design.md, design-review.md, spike.md, ruling.md,
                          # accept.md, principles.md, overlay.py,
                          # pr_state.py, land.py, batch.py, post_land.py,
-                         # ruler.py, line_count.py
+                         # ruler.py, line_count.py, agents/openai.yaml
   gh-prose/              # SKILL.md + lint_gh_prose.py
-  auto-grilling/         # SKILL.md
+  auto-grilling/         # SKILL.md + agents/openai.yaml
 tests/
   kernel_perf/           # pytest suite for the bank model and the probe
   agent_team/            # pytest suite for agent-team's scripts
   gh_prose/              # pytest suite for the lint, over real samples
+  test_openai_yaml.py    # Codex and SKILL.md agree on who may invoke a skill
 ```
 
 Skills live flat under `skills/`; nothing on disk records which bundle a skill

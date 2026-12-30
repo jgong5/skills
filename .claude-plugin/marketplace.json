@@ -30,7 +30,7 @@
     {
       "name": "agent-team",
       "source": "./",
-      "version": "0.30.3",
+      "version": "0.30.4",
       "description": "Autonomous multi-agent development over a GitHub issue pool: briefs, developer and reviewer agents looping to APPROVE, squash landing behind tree checks, and an agent-team/need-human stop that only the item's ruler lifts; or an auto mode that takes a requirement to an accepted feature, asking the owner only what to build. Plus gh-prose, a style guide and lint for GitHub text.",
       "category": "engineering",
       "keywords": [
@@ -50,7 +50,7 @@
     {
       "name": "auto-grilling",
       "source": "./",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "description": "Grill a plan without stopping: every question answered with its recommended answer, every decision logged with its strongest rejected alternative and a confidence, then one final menu to write a document, write code, hand off to /agent-team plan, revise, or end.",
       "category": "productivity",
       "keywords": [
