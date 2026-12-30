@@ -9,6 +9,9 @@ section for what it does and how to install it.
 | [`agent-team`](#agent-team) | `agent-team`, `gh-prose` | Run developer and reviewer agents over a GitHub issue pool, from brief to squash landing, with each item's ruler ruling only on its escalations; or, in auto mode, take a requirement to an accepted feature |
 | [`auto-grilling`](#auto-grilling) | `auto-grilling` | Grill a plan to completion without stopping: each question answered with its recommended answer and logged, then one final action menu |
 
+After installing a bundle, restart Claude Code (or start a new session) for
+its skills to load. Confirm with `claude plugin list`.
+
 ## amd-gpu
 
 ### kernel-perf
@@ -306,6 +309,11 @@ restart.
 Qualify the plugin with `@jgong5` on update. The bare name resolves for
 `install` and `details`, but `update` reports `Plugin "<bundle>" not found`
 without it.
+
+`pr-review-kit` and `code-study` are no longer in this marketplace. Once it is
+updated, an installed copy fails to load; remove it with
+`/plugin uninstall <bundle>@jgong5`. `amd-gpu` 0.2.0 no longer includes
+`asm-tutorial`.
 
 ## Uninstall
 

@@ -34,7 +34,9 @@ Nothing tracked in this repository may depend on its contents.
 
 Each suite's `conftest.py` puts its own skill directory on `sys.path`, so tests
 import the scripts by bare module name (`import land`). There is no
-package install step and no test runner config.
+package install step and no test runner config. Keep script names unique across
+skills: a whole-suite run shares one module cache, so a second script of the
+same name can leave a suite testing the wrong file and still passing.
 
 Before pushing a manifest change, run both from the repository root:
 
