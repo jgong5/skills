@@ -174,10 +174,15 @@ the session, or interrupting the turn, ends the wait.
   slot back.
 - **Background command**: `bash` with `run_in_background`. `job_output` reads
   it, and its end sends you a notice.
+- **Scratch**: the sandbox gives each command an empty `/tmp` of its own, so a
+  file or worktree made there is gone at the next command. Keep scratch in the
+  project's git-ignored scratch directory or under `<worktree_root>`, and tell
+  each agent you dispatch.
 - **Wait**: `wait_agent` with `timeout_ms` of `<check_minutes>` minutes, at most
   3600000. An agent's end, a command's end or a message from the owner ends it.
-- **The check**, with `schedule_create` (the web app): one task, then end the
-  turn.
+- **The check**, with `schedule_create` (the web app): one task. A quiet pass
+  then ends the turn and does not call `wait_agent`: a scheduled message is
+  held back while a turn runs, a waiting one included.
   - `target`: `this_session`
   - `title`: `agent-team run <repo> <argument>`, cut to 120 characters
   - `rrule`: a `DTSTART` line, then
