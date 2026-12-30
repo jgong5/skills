@@ -212,12 +212,13 @@ context compaction, reread this file and `harness.md` before the next pass.
    the short window, those labeled `agent-team/high-priority` or
    `agent-team/stop-landing`: a list invites the rest of the pool into the
    scope, in this pass or a later one.
-   Open the pass by naming the argument, the issues it resolves to, and the PRs in scope: the
-   open ones that deliver one of those issues, those the argument names, and an
-   umbrella's `Overlay:` PR. Every step below means these only, except that a
-   batch gate also takes the PRs below one in its stack: any other open PR is
-   another session's, whatever its turn says. For each issue, read its
-   comments and its `Depends on #N` lines and check delivery (`rules.md`).
+   Open the pass by naming the argument, the issues it resolves to with any
+   red branch's issue this run found, and the PRs in scope: the open ones that
+   deliver one of those issues, those the argument names, and an umbrella's
+   `Overlay:` PR. Every step below means these only, except that a batch gate
+   also takes the PRs below one in its stack: any other open PR is another
+   session's, whatever its turn says. For each issue, read its comments and
+   its `Depends on #N` lines and check delivery (`rules.md`).
    Classify it:
    - **held** -- `agent-team/need-human` or `agent-team/ruling` on it;
    - **backlog** -- `agent-team/backlog` on it: never claimed, until the
