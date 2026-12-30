@@ -1,7 +1,9 @@
 # Harness notes
 
 These docs name actions. This file says how the harness you run in does each
-one; read Permissions and your harness's section at Step 0. Tool names change
+one; read Permissions and your harness's section at Step 0, and again after a
+context compaction. An agent that dispatches one of its own reads its harness's
+section first. Tool names change
 between versions: when one here is missing, use the tool you have that does the
 same thing, and when you have none, do what "Without" says.
 
@@ -23,6 +25,15 @@ the item as it is, and a later pass dispatches it. Before you claim an issue,
 make sure a slot is free for its developer; a claim nobody works on only blocks
 other sessions.
 
+**An agent that needs one of its own** (a planner's plan review) dispatches it
+and waits as its harness's section says. Where it cannot, because no slot is
+free or its harness lets only the orchestrator dispatch, it ends with `Dispatch
+for me:` and what that agent is to be handed: the doc, the input and the
+draft's path. The orchestrator dispatches exactly that, adding none of the
+first agent's reasoning, and sends the result back to the first agent as a
+follow-up message (`SendMessage`, Codex's `followup_task`, dsh's
+`send_message`), which resumes it.
+
 Every harness spells this skill's command its own way. Where these docs print
 `/agent-team <mode>` for the owner to run, print the owner's harness's
 spelling. In a line a script or another session reads, such as ``Found by:
@@ -32,19 +43,27 @@ spelling. In a line a script or another session reads, such as ``Found by:
 
 `run` and `auto` push, commit in the repository's `.git`, and create worktrees
 outside it, and a harness's sandbox can refuse each. Before the first pass, run
-these the way you run this skill's scripts, with `<worktree_root>` filled in:
+these, with `<worktree_root>` filled in:
 
 ```bash
 gh api user --jq .login
 d=$(git rev-parse --path-format=absolute --git-common-dir) && t=$(mktemp "$d/agent-team.XXXXXX") && rm "$t"
-mkdir -p <worktree_root> && t=$(mktemp -d <worktree_root>/.agent-team.XXXXXX) && rmdir "$t"
+mkdir -p "<worktree_root>" && t=$(mktemp -d "<worktree_root>/.agent-team.XXXXXX") && rmdir "$t"
 ```
 
-When one fails, stop before claiming anything. Tell the owner which failed, its
-error, and the setting your section names, or `gh auth login` when the login is
-what is missing. Never change the harness's configuration yourself, and never
-suggest turning its sandbox off: these three grants are all `agent-team` adds
-to what a developer in that harness needs.
+Run them the way you run this skill's scripts; a wrapper takes each whole line,
+as in `bash -c '<line>'`. A wrapper such as `docker exec` leaves your harness's
+sandbox, so its answer says nothing about your own edit tools: there, run the
+third line a second time in your own shell, on the path that shell sees, and
+run that one first, so the directory is yours and not the container's.
+
+When one runs and fails, stop before claiming anything. Tell the owner which
+failed, its error, and the setting your section names, or `gh auth login` when
+the login is what is missing. A line your harness declines to run is not a
+failure: name it in the first report and go on, since the real commands may be
+allowed. Never change the harness's configuration yourself, and never suggest
+turning its sandbox off: these grants are all `agent-team` adds to what a
+developer in that harness needs.
 
 ## Claude Code
 
@@ -53,6 +72,9 @@ to what a developer in that harness needs.
   agent-team: the skill is user-invoked, so the tool refuses, and its refusal
   ("ask the user to run it") would stop a run the owner already started.
 - **Dispatch**: the Agent tool, in the background, never a fork.
+- **Every pass ends** by stopping its timer if it still runs (`TaskStop`), a
+  quiet pass included: a timer left behind can hold a headless check, and
+  after a final report its exit would wake a run that has ended.
 - **Stop**: `TaskStop`. A background task an agent armed and never stopped
   keeps it live, and a live agent can hold a headless check, as seen on the
   SDK.
@@ -60,7 +82,7 @@ to what a developer in that harness needs.
   the background run too, 30 minutes unless you set it.
 - **Wait**: end the turn with a timer running, a `sleep` of `<check_minutes>`
   minutes as a background command with a `timeout` five minutes above it.
-  Stop the last pass's timer first. An agent's end, a gate's exit or the
+  An agent's end, a gate's exit or the
   timer's exit starts the next pass. The timer is there because a headless
   session's check may not fire while its agents run (below). Whichever of
   check and timer woke the pass, the fresh timer restarts the wait and can
@@ -86,6 +108,10 @@ to what a developer in that harness needs.
   while `claude -p` with `stream-json` has fired a check past a live Bash
   task. An interactive session fires it between turns, so a busy turn delays
   it.
+- **Permissions**: with its sandbox on, `sandbox.filesystem.allowWrite` for
+  `<worktree_root>` and `sandbox.network.allowedDomains` for GitHub, in
+  `settings.json`. An unattended session also needs `permissions.allow` rules
+  for the commands it runs.
 
 ## Codex
 
@@ -104,7 +130,11 @@ the session, or interrupting the turn, ends the wait.
 - **Stop**: `interrupt_agent`.
 - **Background command**: `exec_command` returns a `session_id` while the
   command runs. `write_stdin` with no characters polls it, waiting up to 5
-  minutes, and returns the exit code once it ends.
+  minutes, and returns the exit code once it ends. Nothing announces that end,
+  and only your conversation knows the `session_id`, so for a gate write it to
+  the gate's scratch directory, and have the command write its exit status
+  there too: after a compaction, look for a gate of yours in each
+  `agent-team-gate-*` directory.
 - **Wait**: `clock.sleep` for `<check_minutes>` minutes. It ends early when an
   agent finishes or the owner writes, but not when a background command ends.
   So while a gate is under way, poll the gate instead, one poll after another,
@@ -118,10 +148,11 @@ the session, or interrupting the turn, ends the wait.
   ```toml
   [sandbox_workspace_write]
   network_access = true
-  writable_roots = ["<repository>/.git", "<worktree_root>"]
+  writable_roots = ["<git common dir>", "<worktree_root>"]
   ```
 
-  Naming the repository alone does not open its `.git`. `<worktree_root>` has
+  `git rev-parse --path-format=absolute --git-common-dir` prints the first:
+  naming the repository alone does not open its `.git`. `<worktree_root>` has
   to exist when the session starts. `.agents` is read-only as well, so when you
   draft a first overlay there, ask the owner to approve that one write, or to
   add `<repository>/.agents` to the list.
@@ -131,8 +162,10 @@ the session, or interrupting the turn, ends the wait.
 - **Command**: `/agent-team <mode>`.
 - **Dispatch**: `subagent`, never `subagent_fork`, which hands the agent your
   conversation. `list_agents` reports the slots: `running` of `limit`, 8 unless
-  the owner changed it (Plugins, Subagent).
-- **Stop**: `interrupt_agent`.
+  the owner changed it (Plugins, Subagent). By default only the orchestrator
+  can dispatch: an agent you started ends with `Dispatch for me:` instead.
+- **Stop**: none by default, and none needed: an agent that finished gives its
+  slot back.
 - **Background command**: `bash` with `run_in_background`. `job_output` reads
   it, and its end sends you a notice.
 - **Wait**: `wait_agent` with `timeout_ms` of `<check_minutes>` minutes, at most
@@ -140,7 +173,7 @@ the session, or interrupting the turn, ends the wait.
 - **The check**, with `schedule_create` (the web app): one task, then end the
   turn.
   - `target`: `this_session`
-  - `title`: `agent-team run <repo> <argument>`
+  - `title`: `agent-team run <repo> <argument>`, cut to 120 characters
   - `rrule`: a `DTSTART` line, then
     `RRULE:FREQ=MINUTELY;INTERVAL=<check_minutes>`
   - `prompt`: ``Read <skill-dir>/SKILL.md and run a pass of `/agent-team run
@@ -149,16 +182,20 @@ the session, or interrupting the turn, ends the wait.
     not load the skill.
 
   Create it once, not every pass: it does not expire. At the start of a pass,
-  find it with `schedule_list`, and check with `schedule_view` that its target
-  is this session, because the list holds other sessions' tasks too and two
+  find it with `schedule_list` by its prompt, and check with `schedule_view`
+  that its target is this session, because the list holds other sessions' tasks too and two
   repositories' runs can share a prompt. Touch no other task. A final report
   deletes it with `schedule_edit`. It outlives the session, unlike a check in
   Claude Code: say in the first report that closing the session does not stop
-  the run, and that deleting the task does.
+  the run, that deleting the task does, and that nothing fires while the dsh
+  host is down.
 - **The check**, without `schedule_create` (headless, one task per process):
   there is none, so a quiet pass with open issues ends as "Without a check"
   says. Wait in the turn while agents or gates run, since the process exits
   when the turn ends.
-- **Permissions**: headless takes `--permission-mode workspace-write --add-dir
-  <worktree_root>`, plus `--add-dir <repository>/.git` when the session runs in
-  a linked worktree. In the web app the owner picks the permission preset.
+- **Permissions**: the `workspace-write` mode, with `<worktree_root>` added, and
+  the git common dir too when the session runs in a linked worktree. In the web
+  app, add them as folders of the workspace (Edit workspace); headless takes
+  `--permission-mode workspace-write --add-dir <directory>`, once for each.
+  Each must exist beforehand and be a real path, not a symlink: with a missing
+  one, dsh refuses every shell command, these checks included.

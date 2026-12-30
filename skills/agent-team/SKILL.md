@@ -285,7 +285,10 @@ owner answers there or on GitHub, and the next pass reads either.
 If agents of yours are still running, or, in the short window, a gate of yours
 is under way (Land and gate), whatever the pass landed or dispatched, the pass
 ends by **waiting** (`harness.md`): the first of them to finish, or
-`<check_minutes>` minutes, runs the next full pass.
+`<check_minutes>` minutes, runs the next full pass. When none is, a pass that
+landed or changed anything is followed by the next pass at once, and one that
+did not is quiet (The quiet pass). Never end your turn between passes any other
+way: in some harnesses nothing would start it again.
 
 ### Land and gate
 
@@ -434,6 +437,7 @@ The brief is written close to a prompt for exactly this reason: a prompt
 assembled from the issue at launch cannot drift from it, where a stored
 prompt template would.
 
-An agent that ends without reaching its doc's completion criterion is a
-finding: read what it reported, and either dispatch again with that context
+An agent that ends with `Dispatch for me:` is waiting, not done: do as
+`harness.md` says. One that ends otherwise without reaching its doc's
+completion criterion is a finding: read what it reported, and either dispatch again with that context
 or escalate.

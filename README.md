@@ -17,7 +17,7 @@ its skills to load. Confirm with `claude plugin list`.
 ## Codex and dsh
 
 Tested with Codex 0.180.0 and dsh 0.4.0-rc.2; older versions are not
-supported. Every skill works in all three.
+supported.
 
 ### Codex
 
@@ -64,7 +64,7 @@ there instead would show it each skill twice.
 | --- | --- | --- |
 | Claude Code | a scheduled check in the session | you close the session |
 | Codex | one long turn that sleeps between passes | you interrupt the turn or close the session |
-| dsh, web app | a scheduled task that messages the session | you delete the task, or the run finishes |
+| dsh, web app | a scheduled task that messages the session, while the dsh host runs | you delete the task, or the run finishes |
 | dsh, headless | it does not: it works until nothing is left to do now, then says to run it again | that report |
 
 A `run` pushes, commits and creates worktrees beside your repository, which the
