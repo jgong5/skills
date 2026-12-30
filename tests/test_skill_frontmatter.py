@@ -14,10 +14,12 @@ def frontmatter(skill):
 
 
 @each_skill
-def test_no_plain_value_breaks_strict_yaml(skill):
-    # dsh drops the skill with only a log line; Claude Code and Codex tolerate it.
-    for key, value in re.findall(r"^([\w-]+): (?![>|'\"])(.*)$", frontmatter(skill), re.M):
-        assert not re.search(r": |:$| #", value), f"{key}: quote or fold (>-) this value"
+def test_frontmatter_keeps_to_forms_strict_yaml_reads(skill):
+    # dsh drops a skill whose frontmatter is not valid YAML, with only a log line; Claude Code
+    # and Codex tolerate it. So: a folded block, or one line with nothing YAML treats specially.
+    text = frontmatter(skill)
+    folded, plain = r">-?\n(?:  \S.*\n)+", r"\w(?:(?!: | #|:\n).)*\n"
+    assert re.fullmatch(rf"(?:[\w-]+: (?:{folded}|{plain}))+", text), "fold the value: `key: >-`"
 
 
 @each_skill
