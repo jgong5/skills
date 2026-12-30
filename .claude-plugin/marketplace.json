@@ -7,29 +7,10 @@
   "description": "jgong5's Claude Code skills.",
   "plugins": [
     {
-      "name": "pr-review-kit",
-      "source": "./",
-      "version": "0.2.0",
-      "description": "Context-first pull-request review: blast-radius briefing, draft-by-default review submission, and a printable PDF dossier for judging each comment before it is published.",
-      "category": "engineering",
-      "keywords": [
-        "pull-request",
-        "code-review",
-        "github",
-        "diagrams",
-        "pdf"
-      ],
-      "skills": [
-        "./skills/pr-explain",
-        "./skills/pr-review-draft",
-        "./skills/pr-review-dossier"
-      ]
-    },
-    {
       "name": "amd-gpu",
       "source": "./",
-      "version": "0.1.0",
-      "description": "Software development on AMD GPUs: the ROCm and HIP toolchain, CDNA kernel performance work, and assembly-level analysis. Each skill states the architectures it covers.",
+      "version": "0.2.0",
+      "description": "Software development on AMD GPUs: the ROCm and HIP toolchain and CDNA kernel performance work. Each skill states the architectures it covers.",
       "category": "engineering",
       "keywords": [
         "gpu",
@@ -40,37 +21,10 @@
         "kernel",
         "performance",
         "optimisation",
-        "profiling",
-        "assembly",
-        "pdf"
+        "profiling"
       ],
       "skills": [
-        "./skills/asm-tutorial",
         "./skills/kernel-perf"
-      ]
-    },
-    {
-      "name": "code-study",
-      "source": "./",
-      "version": "0.7.0",
-      "description": "Turn code you did not write into a diagram-first verified PDF study -- one algorithm implementation, or a whole system's architecture -- or into a verified PPTX tutorial on one topic. Every claim is cited, derived, or measured.",
-      "category": "engineering",
-      "keywords": [
-        "algorithm",
-        "architecture",
-        "design-review",
-        "diagrams",
-        "documentation",
-        "tutorial",
-        "pdf",
-        "pptx",
-        "slides",
-        "code-explanation"
-      ],
-      "skills": [
-        "./skills/implementation-study",
-        "./skills/architecture-study",
-        "./skills/tutorial-deck"
       ]
     },
     {
