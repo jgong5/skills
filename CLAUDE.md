@@ -89,8 +89,10 @@ the rest: every installed skill's description costs context in every session.
   frontmatter valid YAML: dsh drops a skill whose frontmatter is not, with
   only a log line, while Claude Code and Codex load it.
 - One copy of a skill serves every harness, so new prose names an action
-  ("ask in the report", "a question tool"), not one harness's tool.
-  `agent-team` does not follow this everywhere yet.
+  ("ask in the report", "a question tool"), not one harness's tool. Where
+  the tool matters, `agent-team/harness.md` is the one file that names it,
+  per harness; tool names there were read from Codex 0.180.0 and dsh
+  0.4.0-rc.2, and change between versions.
 - Companion `.md` files (`ablation.md`, `develop.md`, `review.md`, ...) are
   read on demand, one per phase or topic, to keep the always-loaded
   `SKILL.md` small.

@@ -98,7 +98,8 @@ away on landing and a file in the tree goes stale.
 - Close an issue deliberately, with its handoff comment, after its PR lands.
   Agents open, assign, comment on and close issues, including ones they did
   not open.
-- GitHub text follows the `gh-prose` skill: lint every issue body, PR body,
+- GitHub text follows the `gh-prose` skill
+  (`<skill-dir>/../gh-prose/SKILL.md`): lint every issue body, PR body,
   comment and review record with it before posting, and fix every hit.
   `gh-prose` decides how a required section is written, never whether it is.
 
