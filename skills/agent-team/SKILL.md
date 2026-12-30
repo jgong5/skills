@@ -400,9 +400,9 @@ report.
 
 ### The check
 
-The check is a recurring `CronCreate` every `<check_minutes>` minutes, counted
-from minute 7 -- `7,37 * * * *` at the default 30, `7,22,37,52 * * * *` at 15,
-`7 * * * *` at 60 -- whose prompt
+The check is a recurring `CronCreate` every `<check_minutes>` minutes, the
+first at minute 7 modulo `<check_minutes>` -- `7,37 * * * *` at the default 30,
+`7,22,37,52 * * * *` at 15, `2,7,12,...,57 * * * *` at 5 -- whose prompt
 is `/agent-team run <argument>`, the original argument verbatim. It wakes
 the run when nothing of its own will: a ruler on another account cannot
 reach this session, and GitHub is what both share. Every check runs a full

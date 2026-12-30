@@ -67,37 +67,52 @@ def git(*args):
     return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
 
 
+def read(path):
+    """The file's text, or None when there is no such file."""
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
+def committed(name):
+    """The text of `REV:path`, following links inside the tree, or None when it is not there."""
+    r = subprocess.run(["git", "cat-file", "--batch-check", "--follow-symlinks"],
+                       input=name + "\n", capture_output=True, text=True)
+    found = re.match(r"(\w+) blob \d+\n", r.stdout)
+    if not found:
+        return None
+    return subprocess.run(["git", "cat-file", "blob", found.group(1)],
+                          capture_output=True, text=True, check=True).stdout
+
+
 def sources(path, ref):
     """The files to read as (name, text), the overlay first, and what stops the reading.
 
-    Two overlays, or two local files, are a problem: each session could follow
-    a different one.
+    Two overlays, or two local files, are a problem once they differ: each
+    session could follow another one. A link from one place to the other is fine.
     """
-    if path:
-        overlays, local_dirs = [Path(path)], [Path(path).parent]
-    else:
-        root = Path(git("rev-parse", "--show-toplevel"))
-        local_dirs = [root / d for d in DIRS]
-        overlays = [d / NAME for d in local_dirs if (d / NAME).exists()]
-    if ref:
-        shown = [(f"{ref}:{d}/{NAME}", subprocess.run(["git", "show", f"{ref}:{d}/{NAME}"],
-                                                      capture_output=True, text=True)) for d in DIRS]
-        overlays = [(name, r.stdout) for name, r in shown if r.returncode == 0]
-        if not overlays:
-            return [], f"no overlay at {ref}: {shown[0][1].stderr.strip()}"
-    elif not overlays:
-        return [], f"cannot read an overlay: no {' or '.join(f'{d}/{NAME}' for d in DIRS)} under {root}"
-    locals_ = [d / LOCAL_NAME for d in local_dirs if (d / LOCAL_NAME).exists()]
-    for found in (overlays, locals_):
-        if len(found) > 1:
-            names = " and ".join(str(f[0] if isinstance(f, tuple) else f) for f in found)
-            return [], f"both {names} exist; keep one"
+    try:
+        if path:
+            dirs = [Path(path).parent]
+            overlays = [(path, Path(path).read_text(encoding="utf-8"))]
+        else:
+            dirs = [Path(git("rev-parse", "--show-toplevel")) / d for d in DIRS]
+            if ref:
+                overlays = [(n, committed(n)) for n in (f"{ref}:{d}/{NAME}" for d in DIRS)]
+            else:
+                overlays = [(d / NAME, read(d / NAME)) for d in dirs]
+        locals_ = [(d / LOCAL_NAME, read(d / LOCAL_NAME)) for d in dirs]
+    except OSError as e:
+        return [], f"cannot read {e.filename}: {e.strerror}"
     texts = []
-    for f in overlays + locals_:
-        try:
-            texts.append(f if isinstance(f, tuple) else (f, f.read_text(encoding="utf-8")))
-        except OSError as e:
-            return [], f"cannot read {f}: {e.strerror}"
+    for files in (overlays, locals_):
+        found = [f for f in files if f[1] is not None]
+        if len({text for _, text in found}) > 1:
+            return [], f"both {found[0][0]} and {found[1][0]} exist and differ; keep one"
+        texts += found[:1]
+        if not texts:
+            return [], f"no overlay at {ref or dirs[0].parent}: looked for {' and '.join(f'{d}/{NAME}' for d in DIRS)}"
     return texts, None
 
 

@@ -203,8 +203,10 @@ covers the values as last shown.
 
 In this order, linting every GitHub text with `gh-prose` first:
 
-1. **Set up the environment** for the case. A commit below that carries
-   the overlay also carries the local file's `.gitignore` line
+1. **Set up the environment** for the case. The overlay goes where the
+   branch, or the branch a new line starts from, already has one, else in
+   `.agents/agent-team.md`: a second one that differs stops every script. A
+   commit below that carries the overlay also carries the local file's `.gitignore` line
    (`overlay.md`) when a local file was drafted:
    - new project: `gh repo create`. With a checkout, add it as `origin`
      (`--source . --remote origin`), push its branch as it is, then as no

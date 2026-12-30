@@ -2,7 +2,8 @@
 
 `<repo>/.agents/agent-team.md` carries everything project-specific. A
 project whose overlay is still `<repo>/.claude/agent-team.md` keeps working;
-having both is a problem, since each session could follow a different one.
+having both is a problem once they differ, since each session could follow a
+different one; a link from one to the other is fine.
 Move an old one only when every session on the project runs agent-team 0.31.0
 or newer: older ones read only `.claude/`. Its
 frontmatter is flat `key: value` lines (`#` starts a comment line); its body
@@ -17,8 +18,9 @@ local preferences and environment: the same shape, any key, and its keys
 override the overlay's before the required-key and default checks. Its body
 is read after the overlay's. It is found in `.agents/` or `.claude/`,
 whichever directory the overlay is in, so moving the overlay strands no
-checkout's local file; one in each is a problem. Add its path to the
-project's `.gitignore` to keep it out of version control. Each problem
+checkout's local file; two that differ are a problem. Add its path to the
+project's `.gitignore` to keep it out of version control, and when you move
+it, move that line too, or the next `git add -A` commits it. Each problem
 `overlay.py` reports from parsing either file names that file.
 
 `overlay.py --ref <rev>` reads the overlay as committed at `<rev>` -- a
@@ -98,6 +100,6 @@ owner; every value you propose carries the source you read it from.
    then becomes `gate_task`. This skill keeps no list of known failures,
    because what counts as known differs per project and a list kept here
    would go stale unseen.
-5. **Write `.agents/agent-team.md` only after the owner approves the values**,
-   or the file already there when fixing a broken one, then rerun
+5. **Write the file only after the owner approves the values**: where the
+   branch already has its overlay, else `.agents/agent-team.md`. Then rerun
    `overlay.py` until it exits 0.

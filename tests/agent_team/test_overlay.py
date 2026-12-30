@@ -329,7 +329,7 @@ def test_agents_dir_is_read_and_an_overlay_in_each_dir_is_a_problem(tmp_path, mo
     main = repo_with(tmp_path, monkeypatch, GOOD)
     overlay_in(main, ".agents", GOOD.replace("dev", "neutral"))
     keys, _, problems = overlay.load()
-    assert keys == {} and len(problems) == 1 and problems[0].endswith("exist; keep one")
+    assert keys == {} and len(problems) == 1 and problems[0].endswith("exist and differ; keep one")
     (main / ".claude" / "agent-team.md").unlink()
     keys, _, problems = overlay.load()
     assert problems == [] and keys["integration_branch"] == "neutral"
@@ -350,7 +350,7 @@ def test_a_local_file_left_in_the_old_dir_still_applies_and_two_are_a_problem(tm
     keys, _, problems = overlay.load()
     assert problems == [] and keys["max_tasks"] == "2"
     overlay_in(main, ".agents", "---\n---\n", "agent-team.local.md")
-    assert overlay.load()[2][0].endswith("exist; keep one")
+    assert overlay.load()[2][0].endswith("exist and differ; keep one")
 
 
 def test_ref_reads_either_dir_whatever_the_checkout_holds(tmp_path, monkeypatch):
@@ -367,7 +367,7 @@ def test_ref_reads_either_dir_whatever_the_checkout_holds(tmp_path, monkeypatch)
     keys, _, problems = overlay.load(ref="both~1")
     assert problems == [] and keys["integration_branch"] == "b"
     assert overlay.load(ref="both")[2] == [
-        "both both:.agents/agent-team.md and both:.claude/agent-team.md exist; keep one"]
+        "both both:.agents/agent-team.md and both:.claude/agent-team.md exist and differ; keep one"]
 
 
 def test_check_minutes_defaults_to_30_and_must_divide_60(tmp_path, monkeypatch):
@@ -381,3 +381,28 @@ def test_check_minutes_defaults_to_30_and_must_divide_60(tmp_path, monkeypatch):
         assert problem.startswith("check_minutes must divide 60")
     write_local(main, "---\ncheck_minutes: 0\n---\n")
     assert overlay.load()[2] == ["check_minutes must be a positive integer, got '0'"]
+
+
+def test_a_link_between_the_two_places_is_one_overlay(tmp_path, monkeypatch):
+    main = repo_with(tmp_path, monkeypatch, GOOD)
+    write_local(main, "---\nmax_tasks: 2\n---\n")
+    (main / ".agents").symlink_to(".claude")
+    assert overlay.load()[0]["max_tasks"] == "2"
+    (main / ".agents").unlink()
+    (main / ".agents").mkdir()
+    (main / ".agents" / "agent-team.md").symlink_to("../.claude/agent-team.md")
+    commit_all(main, "linked")
+    for ref in (None, "HEAD"):
+        keys, body, problems = overlay.load(ref=ref)
+        assert problems == [] and keys["integration_branch"] == "dev"
+        assert body.startswith("Project rules: run as the container user.\n")
+
+
+def test_an_unreadable_dir_is_a_problem_not_a_crash(tmp_path, monkeypatch):
+    repo_with(tmp_path, monkeypatch, GOOD)
+
+    def denied(self, encoding=None):
+        raise PermissionError(13, "Permission denied", str(self))
+    monkeypatch.setattr(Path, "read_text", denied)
+    problem, = overlay.load()[2]
+    assert problem.startswith("cannot read") and problem.endswith("Permission denied")
