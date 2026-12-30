@@ -1,9 +1,7 @@
 # Harness notes
 
 These docs name actions. This file says how the harness you run in does each
-one; read Permissions and your harness's section at Step 0, and again after a
-context compaction. An agent that dispatches one of its own reads its harness's
-section first. Tool names change
+one; read Permissions and your harness's section at Step 0. Tool names change
 between versions: when one here is missing, use the tool you have that does the
 same thing, and when you have none, do what "Without" says.
 
@@ -25,14 +23,17 @@ the item as it is, and a later pass dispatches it. Before you claim an issue,
 make sure a slot is free for its developer; a claim nobody works on only blocks
 other sessions.
 
-**An agent that needs one of its own** (a planner's plan review) dispatches it
-and waits as its harness's section says. Where it cannot, because no slot is
-free or its harness lets only the orchestrator dispatch, it ends with `Dispatch
-for me:` and what that agent is to be handed: the doc, the input and the
+**An agent that needs one of its own** (a planner's plan review) is no
+orchestrator: it runs no pass and sets no timer or check. It dispatches as its
+harness's section says and waits inside its turn until that agent ends: in
+Claude Code, the Agent tool with `run_in_background: false`; in Codex,
+`wait_agent`. Where it cannot dispatch, because no slot is free or its harness
+lets only the orchestrator do it, it ends with `Dispatch for me:` and what that agent is to be handed: the doc, the input and the
 draft's path. The orchestrator dispatches exactly that, adding none of the
 first agent's reasoning, and sends the result back to the first agent as a
 follow-up message (`SendMessage`, Codex's `followup_task`, dsh's
-`send_message`), which resumes it.
+`send_message`), which resumes it. Refused for want of a slot, either is tried
+again in the next pass.
 
 Every harness spells this skill's command its own way. Where these docs print
 `/agent-team <mode>` for the owner to run, print the owner's harness's
@@ -53,15 +54,16 @@ mkdir -p "<worktree_root>" && t=$(mktemp -d "<worktree_root>/.agent-team.XXXXXX"
 
 Run them the way you run this skill's scripts; a wrapper takes each whole line,
 as in `bash -c '<line>'`. A wrapper such as `docker exec` leaves your harness's
-sandbox, so its answer says nothing about your own edit tools: there, run the
-third line a second time in your own shell, on the path that shell sees, and
-run that one first, so the directory is yours and not the container's.
+sandbox, so its answer says nothing about your own edit tools. When you edit
+outside the wrapper, run the third line in your own shell too, on the path that
+shell sees, before the wrapped one, so the directory is yours and not the
+container's.
 
 When one runs and fails, stop before claiming anything. Tell the owner which
 failed, its error, and the setting your section names, or `gh auth login` when
 the login is what is missing. A line your harness declines to run is not a
 failure: name it in the first report and go on, since the real commands may be
-allowed. Never change the harness's configuration yourself, and never suggest
+allowed. A harness that declines every command is one: stop there. Never change the harness's configuration yourself, and never suggest
 turning its sandbox off: these grants are all `agent-team` adds to what a
 developer in that harness needs.
 
@@ -72,8 +74,9 @@ developer in that harness needs.
   agent-team: the skill is user-invoked, so the tool refuses, and its refusal
   ("ask the user to run it") would stop a run the owner already started.
 - **Dispatch**: the Agent tool, in the background, never a fork.
-- **Every pass ends** by stopping its timer if it still runs (`TaskStop`), a
-  quiet pass included: a timer left behind can hold a headless check, and
+- **Every pass ends** by stopping the timer that was running when it began, if
+  it still runs (`TaskStop`), before Wait starts a new one, and a quiet pass
+  does too: a timer left behind can hold a headless check, and
   after a final report its exit would wake a run that has ended.
 - **Stop**: `TaskStop`. A background task an agent armed and never stopped
   keeps it live, and a live agent can hold a headless check, as seen on the
@@ -133,8 +136,10 @@ the session, or interrupting the turn, ends the wait.
   minutes, and returns the exit code once it ends. Nothing announces that end,
   and only your conversation knows the `session_id`, so for a gate write it to
   the gate's scratch directory, and have the command write its exit status
-  there too: after a compaction, look for a gate of yours in each
-  `agent-team-gate-*` directory.
+  there too. Other sessions keep theirs beside it, so also write there a random
+  token you choose in the first pass, and repeat the token in every report:
+  after a compaction, take back only an `agent-team-gate-*` directory that
+  holds your token.
 - **Wait**: `clock.sleep` for `<check_minutes>` minutes. It ends early when an
   agent finishes or the owner writes, but not when a background command ends.
   So while a gate is under way, poll the gate instead, one poll after another,

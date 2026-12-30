@@ -188,7 +188,9 @@ alone. Do not wrap `run` in `/loop`: it schedules itself (The check).
 
 Every pass starts by setting up the check (`harness.md`), then stops
 (`harness.md`) each agent of yours whose final report has arrived but that
-still counts as live. An agent counts as running only until its final report.
+still counts as live. An agent counts as running only until its final report;
+one waiting on `Dispatch for me:` still counts as running on its item. After a
+context compaction, reread this file and `harness.md` before the next pass.
 
 1. **Read the pool**: the open issues in scope (Scope). For each, read its
    comments and its `Depends on #N` lines and check delivery (`rules.md`).
@@ -286,8 +288,8 @@ If agents of yours are still running, or, in the short window, a gate of yours
 is under way (Land and gate), whatever the pass landed or dispatched, the pass
 ends by **waiting** (`harness.md`): the first of them to finish, or
 `<check_minutes>` minutes, runs the next full pass. When none is, a pass that
-landed or changed anything is followed by the next pass at once, and one that
-did not is quiet (The quiet pass). Never end your turn between passes any other
+landed anything is followed by the next pass at once, and one that did not is
+quiet (The quiet pass). Never end your turn between passes any other
 way: in some harnesses nothing would start it again.
 
 ### Land and gate

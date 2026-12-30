@@ -98,8 +98,8 @@ auto umbrella #U or for an auto item `#N` under it that needs a brief
    work. When #N cannot be briefed -- its work is unclear, or serves no
    acceptance item of #U -- post a ruling request on #N, apply
    `agent-team/ruling`, and stop.
-3. **Plan review.** Dispatch a fresh reviewer agent (`harness.md`, Dispatch
-   and Wait) with this doc, the input and the draft's path, and none of your
+3. **Plan review.** Dispatch a fresh reviewer agent (`harness.md`, An
+   agent that needs one of its own) with this doc, the input and the draft's path, and none of your
    reasoning. It checks the
    draft against steps 2 and 3, and writes to scratch its findings,
    `<problem>. <fix>.`, each marked blocking or not. For #U it also checks
