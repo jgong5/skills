@@ -105,10 +105,11 @@ how Claude Code, Codex and dsh each do them.
 labels and PRs. It has no fixed syntax: read it as the owner wrote it.
 Resolve it again every pass, so an issue that gains a named label joins.
 
-- **Numbers mean those issues and PRs and no others**, except what an auto
-  umbrella among them brings in (below). Once they are closed the run is over: give the final report, however
-  much ready work the pool holds, and ask nobody whether to take it. Work the
-  owner wants done gets a run of its own.
+- **An argument of nothing but numbers** means those issues and PRs and no
+  others, except what an auto umbrella among them brings in and a red branch's
+  issue this run found (both below). Once all of these are closed, the next
+  quiet pass gives the final report, however much ready work the pool holds;
+  ask nobody whether to take it.
 - **No argument** means the whole pool: every open issue in `<repo>`,
   restricted to `<task_label>` when set, except auto umbrellas and their
   issues, which belong to the umbrella's own run.
@@ -205,10 +206,12 @@ still counts as live. An agent counts as running only until its final report;
 one waiting on `Dispatch for me:` still counts as running on its item. After a
 context compaction, reread this file and `harness.md` before the next pass.
 
-1. **Read the pool**: the open issues in scope (Scope). When the argument is
-   issue or PR numbers, none an auto umbrella, read each with `gh issue view`
-   or `gh pr view` and do not list the repository's issues at all: a list
-   invites the rest of the pool into the scope, in this pass or a later one.
+1. **Read the pool**: the open issues in scope (Scope). When the argument
+   is nothing but numbers, none an auto umbrella, read each with `gh issue
+   view` or `gh pr view` and do not list the repository's issues, except, in
+   the short window, those labeled `agent-team/high-priority` or
+   `agent-team/stop-landing`: a list invites the rest of the pool into the
+   scope, in this pass or a later one.
    Open the pass by naming the argument, the issues it resolves to, and the PRs in scope: the
    open ones that deliver one of those issues, those the argument names, and an
    umbrella's `Overlay:` PR. Every step below means these only, except that a
@@ -399,8 +402,8 @@ a check, so the run stays stateless across checks.
 
 1. If this invocation landed anything, run `<gate_post_land>` (`land.md`,
    After landing). Skip this in the short window: Land and gate starts it.
-2. If any in-scope issue is open (one the argument resolves to, not any open
-   issue you happened to read), whatever its class -- held and needing a
+2. If any in-scope issue is open (Scope; not any open issue you happened to
+   read), whatever its class -- held and needing a
    brief included -- give an interim report; the check wakes the next pass.
    Otherwise give the final report -- what landed, what is held and on
    which hold, what waits on a ruling -- delete the check (`harness.md`), and
