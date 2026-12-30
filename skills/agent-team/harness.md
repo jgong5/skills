@@ -185,12 +185,21 @@ the session, or interrupting the turn, ends the wait.
   held back while a turn runs, a waiting one included.
   - `target`: `this_session`
   - `title`: `agent-team run <repo> <argument>`, cut to 120 characters
-  - `rrule`: a `DTSTART` line, then
-    `RRULE:FREQ=MINUTELY;INTERVAL=<check_minutes>`
+  - `rrule`: these two lines as they are, only `<check_minutes>` filled in. The
+    start lies in the past on purpose: a start time worked out by hand has
+    come out an hour late, and nothing fires before it.
+
+    ```
+    DTSTART:20260101T000700Z
+    RRULE:FREQ=MINUTELY;INTERVAL=<check_minutes>
+    ```
   - `prompt`: ``Read <skill-dir>/SKILL.md and run a pass of `/agent-team run
     <argument>`.``, with the real path and the original argument verbatim. dsh
     delivers a scheduled prompt as plain text, so a bare `/agent-team` would
     not load the skill.
+
+  The result's `scheduledAt` must lie within `<check_minutes>` minutes from
+  now; when it does not, delete the task and create it again.
 
   Create it once, not every pass: it does not expire. At the start of a pass,
   find it with `schedule_list` by its prompt, and check with `schedule_view`

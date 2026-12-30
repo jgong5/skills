@@ -69,7 +69,10 @@ how Claude Code, Codex and dsh each do them.
    (`land.md`), and reread both lines every pass, so the run switches when
    #P lands. Exit 0 prints the resolved keys as JSON, and any warning, such
    as a deprecated key, on stderr: pass each warning to the owner in your
-   first report. Exit 1 prints every problem: in `plan` and `run`, read
+   first report. The printed values are the ones in force, the local file's
+   already applied: never take a key from the two files themselves, where a
+   local value that differs from the overlay's is an override, not a conflict.
+   Exit 1 prints every problem: in `plan` and `run`, read
    `overlay.md` and draft the overlay with the owner, and go no further
    until it loads clean;
    `status` continues on whatever resolved; `verdict`, `advise` and
