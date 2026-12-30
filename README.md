@@ -119,7 +119,7 @@ design, plan, rule on how to build and check acceptance.
 
 | Skill | Invocation | What it does |
 | --- | --- | --- |
-| `agent-team` | `/agent-team auto <prompt\|#N\|path>`, `/agent-team plan`, `/agent-team run [scope]`, `/agent-team status [scope]`, `/agent-team verdict [text]`, `/agent-team advise <url\|#N> [concern]`, `/agent-team triage <numbers\|description>` | `auto` takes a requirement to an accepted feature (Auto mode, below). `plan` turns a design document, a goal, or existing issues into briefed issues linked by `Depends on #N`, and publishes them after you approve. `run` drives the pool: claim, develop, review, land; by default a task whose dependencies are still in review starts on their open PRs, stacked, rather than waiting for them to land, also on a PR another session owns; while an issue in its scope is open, it checks again every 15 minutes instead of ending. `status` reports PR turns, holds, and each held item's ruler. `verdict` posts your ruling on the held items you rule, refuses the others naming their ruler, or hands one to another ruler; it makes the issue changes it calls for, and removes `agent-team/need-human`; running sessions see it at their next check. `advise` is read-only: for one item, it answers your concern and leads with an overview you can rule from alone, then gives the evidence: it checks the request's claims against the code and the thread, searches past rulings, draws the stuck mechanism as a sequence diagram when it is one, sets the options -- in numbers, tagged measured or inferred -- against the project's principles, and drafts a `Ruling:` for `verdict` with the follow-up issues it calls for. `triage` takes issues and PRs that did not come through agent-team into the flow (Triage, below). A scope names issues, labels or PRs, so sessions can split the pool, and concurrent sessions' scopes must not overlap; with none, the whole pool is in scope. |
+| `agent-team` | `/agent-team auto <prompt\|#N\|path>`, `/agent-team plan`, `/agent-team run [scope]`, `/agent-team status [scope]`, `/agent-team verdict [text]`, `/agent-team advise <url\|#N> [concern]`, `/agent-team triage <numbers\|description>` | `auto` takes a requirement to an accepted feature (Auto mode, below). `plan` turns a design document, a goal, or existing issues into briefed issues linked by `Depends on #N`, and publishes them after you approve. `run` drives the pool: claim, develop, review, land; by default a task whose dependencies are still in review starts on their open PRs, stacked, rather than waiting for them to land, also on a PR another session owns; while an issue in its scope is open, it checks again every `check_minutes` minutes (default 30) instead of ending. `status` reports PR turns, holds, and each held item's ruler. `verdict` posts your ruling on the held items you rule, refuses the others naming their ruler, or hands one to another ruler; it makes the issue changes it calls for, and removes `agent-team/need-human`; running sessions see it at their next check. `advise` is read-only: for one item, it answers your concern and leads with an overview you can rule from alone, then gives the evidence: it checks the request's claims against the code and the thread, searches past rulings, draws the stuck mechanism as a sequence diagram when it is one, sets the options -- in numbers, tagged measured or inferred -- against the project's principles, and drafts a `Ruling:` for `verdict` with the follow-up issues it calls for. `triage` takes issues and PRs that did not come through agent-team into the flow (Triage, below). A scope names issues, labels or PRs, so sessions can split the pool, and concurrent sessions' scopes must not overlap; with none, the whole pool is in scope. |
 | `gh-prose` | automatic when writing GitHub text, or ask for it | Style rules and a lint for issues, PR bodies, comments and review records: state and ask first, each fact once, evidence folded. |
 
 Why this shape: every rule in it came from a run that went wrong. The task
@@ -182,15 +182,17 @@ with `Co-authored-by:` credit, then closed. What stays open gets
 ### The project overlay
 
 Everything project-specific lives in one file in your repository,
-`.claude/agent-team.md`: the repository agents write to, the integration
+`.agents/agent-team.md`: the repository agents write to, the integration
 branch, the full gate command, the design document agents read first,
 and optional keys such as a repository agents must never touch. Its body
 holds free-text project rules. The first `plan` or `run` drafts it with
 you: it infers values from your remotes, docs and CI, runs the proposed gate
 once on the integration branch to show it is green, and writes the file only
-after you approve. An optional `.claude/agent-team.local.md` beside it
+after you approve. A project that already has it at `.claude/agent-team.md`
+keeps working, but not beside one that differs. An optional `agent-team.local.md` beside it
 overrides its keys and extends its body for one checkout; add that file to
-your `.gitignore`. `overlay.py --ref <rev>` reads the overlay as committed
+your `.gitignore`. While a `run` waits, it checks GitHub every
+`check_minutes` minutes (default 30). `overlay.py --ref <rev>` reads the overlay as committed
 at a branch or sha instead of from the checkout, so one checkout can run
 two integration branches, or a run can use an overlay still in an unlanded
 PR. The `conversation_language` key sets the language agents

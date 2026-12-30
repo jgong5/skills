@@ -21,8 +21,8 @@ Step 0 (`SKILL.md`), except that an overlay problem does not stop `auto`
 (it is one of the cases in step 3) and labels wait for step 6. A path is
 read; `#N` is read with its comments, after checking delivery
 (`rules.md`); anything else is the requirement itself. Read
-`<design_entry>` when the overlay loads, else the repository's `CLAUDE.md`
-or `AGENTS.md`, and the code the requirement touches.
+`<design_entry>` when the overlay loads, else the repository's instruction
+files (`rules.md`), and the code the requirement touches.
 
 ## 2. The requirement
 
@@ -89,8 +89,8 @@ requirement may name others. The first case that matches applies:
    with `integration_branch` set to the new branch; other values carry
    over unless the owner changes them.
 5. **No overlay** -- draft it as `overlay.md` (Drafting) steps 1-4 say,
-   every value with the source it came from. With no `CLAUDE.md`,
-   `AGENTS.md` or README to name, `design_entry` is `docs/README.md`,
+   every value with the source it came from. With no instruction file
+   or README to name, `design_entry` is `docs/README.md`,
    drafted as an empty index and committed with the overlay, so the design
    document and the principles have a directory.
 
@@ -119,18 +119,17 @@ longer excluding it; its effort as `plan.md` step 3 states it, estimated
 from reading the failure. A failure whose cause the reading does not
 find is a question, not a brief.
 
-**The local file.** When `.claude/agent-team.local.md` is missing, draft
+**The local file.** When there is no `agent-team.local.md` (`overlay.md`), draft
 one whose body says how the baseline actually ran: the wrapper or
-container command, the interpreter, any path mapping. Read
-`CLAUDE.local.md` and each parent directory's `CLAUDE.md` for them, since
-a shared machine records its conventions above the repository.
+container command, the interpreter, any path mapping. The project's
+instruction files (`rules.md`) state them.
 
 **Load the drafts** when an overlay or a local file was drafted: `run`
 stops at Step 0 on any problem `overlay.py` reports, a local file with no
 `---` block included. Put the overlay as it will be committed (the draft
 or the present one) in `<scratch>/<topic>.overlay/agent-team.md` and,
 beside it as `agent-team.local.md`, the local file draft or else the
-present `.claude/agent-team.local.md`, which `run` reads too. The command
+present one, which `run` reads too. The command
 line reads only the work tree's overlay or a committed one, so from the
 checkout (the current one when a new project has none yet) load them by
 path, and rerun whenever a draft changes:
@@ -156,7 +155,8 @@ conflicts with one of the default list.
 
 - A new project has no Rulings: skip the search below, and add the
   requirement's non-goals and priorities to the sources it has.
-- Sources: the design documents `<design_entry>` indexes, `CLAUDE.md`,
+- Sources: the design documents `<design_entry>` indexes, the project's
+  instruction files,
   the overlay body, and past human Rulings. Find those with `gh search
   issues "Ruling:" --repo <repo> --include-prs --limit 1000` (without
   it, a long ruling history yields a silent sample) and read the comments
@@ -203,8 +203,10 @@ covers the values as last shown.
 
 In this order, linting every GitHub text with `gh-prose` first:
 
-1. **Set up the environment** for the case. A commit below that carries
-   the overlay also carries the local file's `.gitignore` line
+1. **Set up the environment** for the case. The overlay goes where the
+   branch, or the branch a new line starts from, already has one, else in
+   `.agents/agent-team.md`: a second one that differs stops every script. A
+   commit below that carries the overlay also carries the local file's `.gitignore` line
    (`overlay.md`) when a local file was drafted:
    - new project: `gh repo create`. With a checkout, add it as `origin`
      (`--source . --remote origin`), push its branch as it is, then as no

@@ -7,6 +7,33 @@ is an escalation. The local file (`overlay.md`), like the overlay body, never
 relaxes a rule here. Where a handoff note or an earlier agent's report
 contradicts these rules, these rules win.
 
+## The project's instruction files
+
+`AGENTS.md`, `CLAUDE.md`, `AGENTS.local.md` and `CLAUDE.local.md`, at the
+repository's root and in each parent directory, since a shared machine
+records its conventions above the repository. Your harness may have loaded
+only some of them, and sessions in different harnesses work on one project:
+read every one that exists before your first command. In a linked worktree,
+read the `.local.md` files from the main worktree's root (the parent of `git
+rev-parse --path-format=absolute --git-common-dir`), since git ignores them
+and no other worktree has them. An `AGENTS.override.md` is read in place of
+`AGENTS.md` in its directory, as Codex does.
+
+A file in or nearer the repository's root wins over one above it; within one
+directory a `.local.md` file wins over the shared ones. None of them relaxes a
+rule here, and the overlay wins over them. When `AGENTS.md` and `CLAUDE.md` in
+one directory disagree about something your task needs, neither wins:
+
+- the orchestrator checks before it dispatches, asks the owner in its report,
+  and holds back only what the answer changes, going on with the rest;
+- any other role that meets one escalates (below) with
+  `agent-team/need-human`, in auto mode too, so its item is held and not
+  dispatched into the same conflict again.
+
+Only the owner says which file is right. The answer goes into the files, so
+no later session asks again: a tracked file through a PR, any other by the
+owner's own hand.
+
 ## Talking to the owner
 
 - Talk to the owner in `<conversation_language>`, or in the owner's own
@@ -22,7 +49,7 @@ contradicts these rules, these rules win.
   not your disk.
 - Quote the context a decision needs. An escalation (below) stops its item,
   not the session: a `run` never waits on the owner, and asks in its
-  message text, never through a question tool (`AskUserQuestion`).
+  message text, never through a question tool.
 
 ## The task record
 

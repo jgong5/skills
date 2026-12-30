@@ -44,8 +44,9 @@ already started.
   and its scripts. Installed as a plugin it is
   `${CLAUDE_PLUGIN_ROOT}/skills/agent-team`; resolve the real path rather than
   guessing.
-- Run git, `gh` and this skill's scripts the way the project's `CLAUDE.md`
-  says (a container wrapper, a virtualenv); plainly where it says nothing.
+- Run git, `gh` and this skill's scripts the way the project's instruction
+  files (`rules.md`) say (a container wrapper, a virtualenv); plainly where
+  they say nothing. Read them before Step 0's first command.
 - `<key>` anywhere in these docs is a value from the project's overlay.
 
 ## Step 0 -- Load (every mode)
@@ -64,8 +65,8 @@ already started.
    until it loads clean;
    `status` continues on whatever resolved; `verdict`, `advise` and
    `triage` stop (`verdict.md`, `advise.md`, `triage.md`).
-2. Read `rules.md`, the overlay body, and then the body of
-   `.claude/agent-team.local.md` when that file exists (`overlay.md`). All
+2. Read `rules.md`, the overlay body, and then the body of the local
+   file, `agent-team.local.md`, when there is one (`overlay.md`). All
    bind you as much as any agent you dispatch; where the two bodies
    conflict, the local one wins.
 3. In `plan` and `run`, read `gh label list`. Each old label present
@@ -280,11 +281,14 @@ owner answers there or on GitHub, and the next pass reads either.
 Every pass ends by stopping its timer if it still runs (`TaskStop`). If
 agents of yours are still running, or, in the short window, a gate of yours
 is under way (Land and gate), whatever the pass landed or dispatched, start
-a fresh timer, `sleep 900` through Bash `run_in_background`, and wait: the
-first of them to finish or the timer's exit runs the next full pass. The
+a fresh timer, a `sleep` of `<check_minutes>` minutes through Bash
+`run_in_background`, and wait: the
+first of them to finish or the timer's exit runs the next full pass. Give the
+call a `timeout` five minutes above the sleep: the tool's default ends a
+background command at 30 minutes. The
 timer wakes the run while its agents run, because a headless session's
 check may not fire then (The check). Whichever of check and timer woke the
-pass, the fresh timer restarts the 15 minutes and can hold a headless check.
+pass, the fresh timer restarts the wait and can hold a headless check.
 
 ### Land and gate
 
@@ -396,7 +400,9 @@ report.
 
 ### The check
 
-The check is a recurring `CronCreate` at `7,22,37,52 * * * *` whose prompt
+The check is a recurring `CronCreate` every `<check_minutes>` minutes, the
+first at minute 7 modulo `<check_minutes>` -- `7,37 * * * *` at the default 30,
+`7,22,37,52 * * * *` at 15, `2,7,12,...,57 * * * *` at 5 -- whose prompt
 is `/agent-team run <argument>`, the original argument verbatim. It wakes
 the run when nothing of its own will: a ruler on another account cannot
 reach this session, and GitHub is what both share. Every check runs a full
@@ -424,7 +430,7 @@ Review throughput, not the DAG, is what caps concurrency. Give each
 agent no prose of your own about how to work; hand it:
 
 - as the prompt's first line, the run-location constraints the project's
-  local instructions state (`CLAUDE.local.md`, say), quoted verbatim: an
+  instruction files state, quoted verbatim: an
   agent runs commands before it reads its docs. Send any change to them to
   every running agent at once;
 - its role doc, which points it at `rules.md`. Developer and reviewer

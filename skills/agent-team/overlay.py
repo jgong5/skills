@@ -2,9 +2,9 @@
 """Read a project's agent-team overlay.
 
 Usage: overlay.py [--ref REV]
-       (reads .claude/agent-team.md under the work tree's root, or as
-        committed at REV with --ref, then .claude/agent-team.local.md beside
-        the work tree's overlay when present)
+       (reads .agents/agent-team.md under the work tree's root, else
+        .claude/agent-team.md, or as committed at REV with --ref; then the
+        work tree's agent-team.local.md from either directory when present)
 
 Prints the resolved keys as JSON and exits 0, or prints every problem and
 exits 1. The keys and their meaning are documented in overlay.md.
@@ -16,16 +16,17 @@ import subprocess
 import sys
 from pathlib import Path
 
-DEFAULT_PATH = ".claude/agent-team.md"
+DIRS = (".agents", ".claude")  # .claude is where overlays lived before other harnesses
+NAME = "agent-team.md"
 LOCAL_NAME = "agent-team.local.md"
 REQUIRED = ("repo", "integration_branch", "gate_task", "design_entry")
 DEFAULTS = {"publish_language": "English", "max_tasks": "5", "split_loc": "1000",
-            "landing_lock_hours": "2"}
+            "landing_lock_hours": "2", "check_minutes": "30"}
 OPTIONAL = ("remote", "never_touch", "gate_targeted", "gate_post_land", "new_tests_dir",
             "import_check", "worktree_root", "task_label", "prose_tests",
             "conversation_language", "test_files", "gate_jobs", "landing_lock",
             "gate_base_update")
-INTEGER = ("max_tasks", "split_loc", "gate_jobs", "landing_lock_hours")
+INTEGER = ("max_tasks", "split_loc", "gate_jobs", "landing_lock_hours", "check_minutes")
 KEYS = REQUIRED + OPTIONAL + tuple(DEFAULTS) + ("gate_wave",)  # gate_wave: deprecated alias
 
 
@@ -66,29 +67,70 @@ def git(*args):
     return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
 
 
-def load(path=DEFAULT_PATH, ref=None):
+def read(path):
+    """The file's text, or None when there is no such file."""
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
+def committed(name):
+    """The text of `REV:path`, following links inside the tree, or None when it is not there."""
+    r = subprocess.run(["git", "cat-file", "--batch-check", "--follow-symlinks"],
+                       input=name + "\n", capture_output=True, text=True)
+    found = re.match(r"(\w+) blob \d+\n", r.stdout)
+    if not found:
+        return None
+    return subprocess.run(["git", "cat-file", "blob", found.group(1)],
+                          capture_output=True, text=True, check=True).stdout
+
+
+def sources(path, ref):
+    """The files to read as (name, text), the overlay first, and what stops the reading.
+
+    Two overlays, or two local files, are a problem once they differ: each
+    session could follow another one. A link from one place to the other is fine.
+    """
+    try:
+        if path:
+            dirs = [Path(path).parent]
+            overlays = [(path, Path(path).read_text(encoding="utf-8"))]
+        else:
+            dirs = [Path(git("rev-parse", "--show-toplevel")) / d for d in DIRS]
+            if ref:
+                if subprocess.run(["git", "rev-parse", "-q", "--verify", f"{ref}^{{commit}}"],
+                                  capture_output=True).returncode:
+                    return [], f"no overlay at {ref}: no such commit here; fetch it, or fix the name"
+                overlays = [(n, committed(n)) for n in (f"{ref}:{d}/{NAME}" for d in DIRS)]
+            else:
+                overlays = [(d / NAME, read(d / NAME)) for d in dirs]
+        locals_ = [(d / LOCAL_NAME, read(d / LOCAL_NAME)) for d in dirs]
+    except OSError as e:
+        return [], f"cannot read {e.filename}: {e.strerror}"
+    texts = []
+    for files in (overlays, locals_):
+        found = [f for f in files if f[1] is not None]
+        if len({text for _, text in found}) > 1:
+            return [], f"both {found[0][0]} and {found[1][0]} exist and differ; keep one"
+        texts += found[:1]
+        if not texts:
+            return [], f"no overlay at {ref or dirs[0].parent}: looked for {' and '.join(f'{d}/{NAME}' for d in DIRS)}"
+    return texts, None
+
+
+def load(path=None, ref=None):
     """Resolved keys, the body, and a list of problems (empty when usable).
 
-    With `ref`, the overlay is read as committed at that revision instead of
-    from `path`. Keys in the local file beside `path` override the overlay's;
-    its body follows the overlay's.
+    Without `path`, the overlay is the one in DIRS under the work tree's root;
+    with `ref`, the one committed at that revision. Keys in the work tree's
+    local file override the overlay's; its body follows the overlay's.
     """
-    if path == DEFAULT_PATH:
-        path = Path(git("rev-parse", "--show-toplevel")) / DEFAULT_PATH
-    local = Path(path).parent / LOCAL_NAME
-    first = f"{ref}:{DEFAULT_PATH}" if ref else path
+    texts, problem = sources(path, ref)
+    if problem:
+        return {}, "", [problem]
     keys, bodies, problems = {}, [], []
-    for p in [first] + ([local] if local.exists() else []):
-        if p is first and ref:
-            r = subprocess.run(["git", "show", p], capture_output=True, text=True)
-            if r.returncode:
-                return {}, "", [f"no overlay at {ref}: {r.stderr.strip()}"]
-            text = r.stdout
-        else:
-            try:
-                text = Path(p).read_text(encoding="utf-8")
-            except OSError as e:
-                return {}, "", [f"cannot read {p}: {e.strerror}"]
+    for p, text in texts:
         k, b, found = parse(text)
         if "gate_wave" in k:
             if "gate_post_land" in k:
@@ -108,6 +150,8 @@ def load(path=DEFAULT_PATH, ref=None):
     for k in INTEGER:
         if not keys[k].isdigit() or int(keys[k]) < 1:
             problems.append(f"{k} must be a positive integer, got {keys[k]!r}")
+        elif k == "check_minutes" and 60 % int(keys[k]):
+            problems.append(f"check_minutes must divide 60, so checks are evenly spaced, got {keys[k]!r}")
     flag = keys.get("gate_base_update")
     if flag not in (None, "true", "false"):
         problems.append(f"gate_base_update must be true or false, got {flag!r}")
