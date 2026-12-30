@@ -1,6 +1,10 @@
 # The project overlay
 
-`<repo>/.claude/agent-team.md` carries everything project-specific. Its
+`<repo>/.agents/agent-team.md` carries everything project-specific. A
+project whose overlay is still `<repo>/.claude/agent-team.md` keeps working;
+having both is a problem, since each session could follow a different one.
+Move an old one only when every session on the project runs agent-team 0.31.0
+or newer: older ones read only `.claude/`. Its
 frontmatter is flat `key: value` lines (`#` starts a comment line); its body
 is free text -- project rules and environment notes every role reads, such
 as container ownership fixes or what to run after a container rebuild.
@@ -8,16 +12,18 @@ as container ownership fixes or what to run after a container rebuild.
 problem; it rejects unknown keys so a typo cannot silently fall back to a
 default.
 
-`<repo>/.claude/agent-team.local.md`, when it exists, holds one checkout's
+`agent-team.local.md` beside it, when it exists, holds one checkout's
 local preferences and environment: the same shape, any key, and its keys
 override the overlay's before the required-key and default checks. Its body
-is read after the overlay's. Add `.claude/agent-team.local.md` to the
+is read after the overlay's. It is found in `.agents/` or `.claude/`,
+whichever directory the overlay is in, so moving the overlay strands no
+checkout's local file; one in each is a problem. Add its path to the
 project's `.gitignore` to keep it out of version control. Each problem
 `overlay.py` reports from parsing either file names that file.
 
 `overlay.py --ref <rev>` reads the overlay as committed at `<rev>` -- a
 branch, a remote branch or a sha -- with `git show`, instead of from the
-checkout; the local file is still read from beside the checkout's overlay.
+checkout; the local file is still read from the checkout.
 No overlay at `<rev>` is a problem. A run passes the same `--ref` to
 `overlay.py`, `land.py`, `batch.py` and `post_land.py` when its integration
 branch is not the one checked out (one checkout serving two lines: `--ref
@@ -41,6 +47,7 @@ still in an unlanded PR (`--ref <remote>/<PR branch>`).
 | `publish_language` | no | `English` | Language of everything published to GitHub. |
 | `conversation_language` | no | the owner's own language | Language agents use with the owner, never between agents. |
 | `max_tasks` | no | `5` | Tasks in flight, as `SKILL.md` (run, One pass, step 4) defines it; agents in flight are at most twice this. |
+| `check_minutes` | no | `30` | Minutes between a waiting `run`'s checks of GitHub (`SKILL.md`, The check): the longest an answer from someone else waits unread. A finished agent or gate still wakes the run at once. Must divide 60. |
 | `gate_jobs` | no | `max_tasks`'s value | Gates run at once when a red batch gates each PR alone (`land.md`, Land a batch). In the short window (below), full gates run at once per machine, the post-land gate counted in: set it in each machine's local file, and split the number between two checkouts on one machine. |
 | `split_loc` | no | `1000` | A task estimated above this many lines, tests included, is decomposed. |
 | `landing_lock` | no | -- | A branch on `remote`, such as `agent-team/landing-lock`, that `land.py` and `batch.py` hold as a lock while they land, so no other run on any machine lands on `integration_branch` meanwhile. A run refused it lands nothing that pass (exit 6). Unset, no lock is taken. Together with `gate_base_update: true`, it turns the short window on (below). |
@@ -74,10 +81,10 @@ owner; every value you propose carries the source you read it from.
    flag any remote that looks like an upstream as a `never_touch`
    candidate). `integration_branch` from the default branch and any branch
    the project's docs name. `design_entry`, `new_tests_dir` and `test_files` from
-   the repository's layout and its `CLAUDE.md` / `AGENTS.md`; propose
+   the repository's layout and its instruction files (`rules.md`); propose
    `test_files` only when the default would misclassify a file.
 2. **Find `gate_task` candidates**, in this order, and stop at the first that
-   names a command: the test and lint commands in `CLAUDE.md` / `AGENTS.md`;
+   names a command: the test and lint commands in the instruction files;
    the `run:` steps of `.github/workflows/*.yml` that run on pull requests;
    the conventional entry points of the build manifest (`pyproject.toml`
    pytest settings, `package.json` scripts, a `Makefile` `test` target,
@@ -91,5 +98,6 @@ owner; every value you propose carries the source you read it from.
    then becomes `gate_task`. This skill keeps no list of known failures,
    because what counts as known differs per project and a list kept here
    would go stale unseen.
-5. **Write the file only after the owner approves the values**, then rerun
+5. **Write `.agents/agent-team.md` only after the owner approves the values**,
+   or the file already there when fixing a broken one, then rerun
    `overlay.py` until it exits 0.

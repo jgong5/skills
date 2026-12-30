@@ -7,6 +7,18 @@ is an escalation. The local file (`overlay.md`), like the overlay body, never
 relaxes a rule here. Where a handoff note or an earlier agent's report
 contradicts these rules, these rules win.
 
+## The project's instruction files
+
+`AGENTS.md`, `CLAUDE.md`, `AGENTS.local.md` and `CLAUDE.local.md`, at the
+repository's root and in each parent directory, since a shared machine
+records its conventions above the repository. Your harness may have loaded
+only some of them, and sessions in different harnesses work on one project:
+read every one that exists before your first command. An `AGENTS.override.md`
+replaces the `AGENTS.md` beside it, as it does in Codex. A `.local.md` file
+wins over the shared ones, and a file nearer the repository's root over one
+above it. Any other conflict between them stops you: the orchestrator asks
+the owner, and any other role reports it to the orchestrator.
+
 ## Talking to the owner
 
 - Talk to the owner in `<conversation_language>`, or in the owner's own
@@ -22,7 +34,7 @@ contradicts these rules, these rules win.
   not your disk.
 - Quote the context a decision needs. An escalation (below) stops its item,
   not the session: a `run` never waits on the owner, and asks in its
-  message text, never through a question tool (`AskUserQuestion`).
+  message text, never through a question tool.
 
 ## The task record
 

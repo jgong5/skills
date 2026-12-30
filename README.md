@@ -182,15 +182,17 @@ with `Co-authored-by:` credit, then closed. What stays open gets
 ### The project overlay
 
 Everything project-specific lives in one file in your repository,
-`.claude/agent-team.md`: the repository agents write to, the integration
+`.agents/agent-team.md`: the repository agents write to, the integration
 branch, the full gate command, the design document agents read first,
 and optional keys such as a repository agents must never touch. Its body
 holds free-text project rules. The first `plan` or `run` drafts it with
 you: it infers values from your remotes, docs and CI, runs the proposed gate
 once on the integration branch to show it is green, and writes the file only
-after you approve. An optional `.claude/agent-team.local.md` beside it
+after you approve. A project that already has it at `.claude/agent-team.md`
+keeps working, but not with both. An optional `agent-team.local.md` beside it
 overrides its keys and extends its body for one checkout; add that file to
-your `.gitignore`. `overlay.py --ref <rev>` reads the overlay as committed
+your `.gitignore`. While a `run` waits, it checks GitHub every
+`check_minutes` minutes (default 30). `overlay.py --ref <rev>` reads the overlay as committed
 at a branch or sha instead of from the checkout, so one checkout can run
 two integration branches, or a run can use an overlay still in an unlanded
 PR. The `conversation_language` key sets the language agents

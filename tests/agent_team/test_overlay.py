@@ -318,3 +318,66 @@ def test_gate_base_update_is_checked_after_the_local_file_overrides(tmp_path, mo
     write_local(main, "---\ngate_base_update: false\n---\n")
     keys, _, problems = overlay.load()
     assert problems == [] and keys["gate_base_update"] == "false"
+
+
+def overlay_in(main, directory, text=GOOD, name="agent-team.md"):
+    (main / directory).mkdir(exist_ok=True)
+    (main / directory / name).write_text(text)
+
+
+def test_agents_dir_is_read_and_an_overlay_in_each_dir_is_a_problem(tmp_path, monkeypatch):
+    main = repo_with(tmp_path, monkeypatch, GOOD)
+    overlay_in(main, ".agents", GOOD.replace("dev", "neutral"))
+    keys, _, problems = overlay.load()
+    assert keys == {} and len(problems) == 1 and problems[0].endswith("exist; keep one")
+    (main / ".claude" / "agent-team.md").unlink()
+    keys, _, problems = overlay.load()
+    assert problems == [] and keys["integration_branch"] == "neutral"
+
+
+def test_no_overlay_in_either_dir_names_both(tmp_path, monkeypatch):
+    main = repo_with(tmp_path, monkeypatch, GOOD)
+    (main / ".claude" / "agent-team.md").unlink()
+    problem, = overlay.load()[2]
+    assert ".agents/agent-team.md" in problem and ".claude/agent-team.md" in problem
+
+
+def test_a_local_file_left_in_the_old_dir_still_applies_and_two_are_a_problem(tmp_path, monkeypatch):
+    main = repo_with(tmp_path, monkeypatch, GOOD)
+    write_local(main, "---\nmax_tasks: 2\n---\n")
+    (main / ".claude" / "agent-team.md").unlink()
+    overlay_in(main, ".agents")
+    keys, _, problems = overlay.load()
+    assert problems == [] and keys["max_tasks"] == "2"
+    overlay_in(main, ".agents", "---\n---\n", "agent-team.local.md")
+    assert overlay.load()[2][0].endswith("exist; keep one")
+
+
+def test_ref_reads_either_dir_whatever_the_checkout_holds(tmp_path, monkeypatch):
+    main = two_lines(tmp_path, monkeypatch)
+    git(main, "checkout", "-q", "b")
+    git(main, "checkout", "-q", "-b", "moved")
+    (main / ".agents").mkdir()
+    git(main, "mv", ".claude/agent-team.md", ".agents/agent-team.md")
+    commit_all(main, "move")
+    overlay_in(main, ".claude")
+    commit_all(main, "both")
+    git(main, "tag", "both")
+    git(main, "checkout", "-q", "b")
+    keys, _, problems = overlay.load(ref="both~1")
+    assert problems == [] and keys["integration_branch"] == "b"
+    assert overlay.load(ref="both")[2] == [
+        "both both:.agents/agent-team.md and both:.claude/agent-team.md exist; keep one"]
+
+
+def test_check_minutes_defaults_to_30_and_must_divide_60(tmp_path, monkeypatch):
+    main = repo_with(tmp_path, monkeypatch, GOOD)
+    assert overlay.load()[0]["check_minutes"] == "30"
+    write_local(main, "---\ncheck_minutes: 15\n---\n")
+    assert overlay.load()[0]["check_minutes"] == "15"
+    for bad in ("45", "120"):
+        write_local(main, f"---\ncheck_minutes: {bad}\n---\n")
+        problem, = overlay.load()[2]
+        assert problem.startswith("check_minutes must divide 60")
+    write_local(main, "---\ncheck_minutes: 0\n---\n")
+    assert overlay.load()[2] == ["check_minutes must be a positive integer, got '0'"]

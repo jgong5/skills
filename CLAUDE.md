@@ -103,7 +103,8 @@ the rest: every installed skill's description costs context in every session.
 
 `agent-team` was extracted from one project's standing rules for autonomous
 agents (ATOM Compass's `AI_DEV_RULES.md`); every project-specific value moved
-into a per-project overlay, `<repo>/.claude/agent-team.md`, parsed by
+into a per-project overlay, `<repo>/.agents/agent-team.md` (or
+`.claude/agent-team.md`, its place before other harnesses), parsed by
 `overlay.py`. `SKILL.md` is the orchestrator's spine (`auto`, `plan`,
 `run`, `status`, `verdict`, `advise`, `triage`); `rules.md` binds every
 role; the role docs handed to dispatched agents are `plan.md`, `develop.md`,
