@@ -105,6 +105,13 @@ to see goes under `Watch next:` in one line, and gets an issue only when it
 would make a reader or a test reach a wrong conclusion: otherwise each
 review finds an older neighbour and the pool keeps growing.
 
+**A finding answered the way it asked is closed.** Read what each earlier
+`REQUEST CHANGES` on the PR asked for, whoever wrote it. When the developer
+did that, do not block on the same point again, or on its opposite: a developer
+who does what a review says cannot be wrong for it. Only new evidence reopens
+it, a test that fails or a wrong result you can show, not a second reading of
+the rule. Without that, a doubt goes under `Accepted with reservation:`.
+
 ## 3. Delta review
 
 An approval covers a tree, not a PR. When the head has moved past the sha the

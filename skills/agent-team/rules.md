@@ -137,7 +137,35 @@ fixed is filed with `agent-team/backlog`, for the owner to raise there.
 
 An escalation is anything that needs a ruling before work continues;
 anything an agent can fix without one is a finding, and no ruler is ever
-asked about findings. Escalate, in addition to the cases above, when:
+asked about findings.
+
+**Before you escalate, try your own recommendation.** Write down the option you
+would recommend to the ruler. When all four hold, it needs no ruling: take it,
+go on, and record it under Decided with the option it beat.
+
+1. It contradicts nothing the brief, its exit criteria or the Rulings say. A
+   gap they leave -- a name, an error case, which of two equal ways -- is
+   yours to fill, the way the code beside it does: the reviewer sees the
+   choice, and it is cheap to change. A missing fact is no such gap: a price,
+   a date, a limit or a promise that people will rely on is asked, never
+   worked out.
+2. It changes no interface other code uses, even with every caller updated. It
+   stays in the brief's file set but for what the task cannot be right
+   without, such as a caller that the brief's own change would break: fix that
+   too, and record it (`develop.md`, Build).
+3. A later commit can undo it.
+4. It relaxes no rule, gate or check. Landing without a gate, or on less of
+   it, relaxes it, whatever the reason.
+
+An existing test that pins the very behaviour the brief tells you to change is
+not such a check: the brief is your permission, so edit it as `develop.md`
+(Pass the gates) says. A test that shows other code breaking is one.
+
+A held item waits for a person, often for hours, so a question you can answer
+this way costs more asked than answered wrong. When one of the four fails, or
+you cannot recommend an option, escalate: that is what the ruler is for.
+
+Escalate always, in addition to the cases above, when:
 
 - a task's code lines exceed twice its code estimate and exceed that
   estimate by more than 20 lines -- the estimate was wrong, and more effort
