@@ -248,6 +248,7 @@ def test_no_overlay_at_the_ref_is_a_problem_naming_it(tmp_path, monkeypatch):
     for rev in ("before", "nope"):
         rc, out = overlay_script("--ref", rev)
         assert rc == 1 and out.startswith(f"no overlay at {rev}: ")
+        assert ("no such commit" in out) == (rev == "nope")
     rc, _ = overlay_script("--ref")
     assert rc == 1
 

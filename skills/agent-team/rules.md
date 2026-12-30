@@ -26,11 +26,13 @@ one directory disagree about something your task needs, neither wins:
 
 - the orchestrator checks before it dispatches, asks the owner in its report,
   and holds back only what the answer changes, going on with the rest;
-- any other role that meets one escalates (below), so its item is held and
-  not dispatched into the same conflict again.
+- any other role that meets one escalates (below) with
+  `agent-team/need-human`, in auto mode too, so its item is held and not
+  dispatched into the same conflict again.
 
-The owner's answer goes into the files themselves, so no later session asks
-again.
+Only the owner says which file is right. The answer goes into the files, so
+no later session asks again: a tracked file through a PR, any other by the
+owner's own hand.
 
 ## Talking to the owner
 

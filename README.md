@@ -189,7 +189,7 @@ holds free-text project rules. The first `plan` or `run` drafts it with
 you: it infers values from your remotes, docs and CI, runs the proposed gate
 once on the integration branch to show it is green, and writes the file only
 after you approve. A project that already has it at `.claude/agent-team.md`
-keeps working, but not with both. An optional `agent-team.local.md` beside it
+keeps working, but not beside one that differs. An optional `agent-team.local.md` beside it
 overrides its keys and extends its body for one checkout; add that file to
 your `.gitignore`. While a `run` waits, it checks GitHub every
 `check_minutes` minutes (default 30). `overlay.py --ref <rev>` reads the overlay as committed

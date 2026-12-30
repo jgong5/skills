@@ -99,6 +99,9 @@ def sources(path, ref):
         else:
             dirs = [Path(git("rev-parse", "--show-toplevel")) / d for d in DIRS]
             if ref:
+                if subprocess.run(["git", "rev-parse", "-q", "--verify", f"{ref}^{{commit}}"],
+                                  capture_output=True).returncode:
+                    return [], f"no overlay at {ref}: no such commit here; fetch it, or fix the name"
                 overlays = [(n, committed(n)) for n in (f"{ref}:{d}/{NAME}" for d in DIRS)]
             else:
                 overlays = [(d / NAME, read(d / NAME)) for d in dirs]

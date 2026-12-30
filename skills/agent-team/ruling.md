@@ -49,7 +49,9 @@ The owner rules the item when any of these holds; take the first:
    cheap.
 4. **Outside the repository**: every option needs an action no agent can
    take -- machine or hardware access, credentials, an account.
-5. **Uncertain**: no option rests on a basis step 2 allows, two options
+5. **Instruction files**: the question is which of the project's instruction
+   files is right where they disagree (`rules.md`).
+6. **Uncertain**: no option rests on a basis step 2 allows, two options
    rest on bases of equal weight, or the fact the report says would change
    the recommendation is unverified and no measurement an agent can run
    settles it. When a measurement settles it, rule to measure first.
