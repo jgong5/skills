@@ -36,6 +36,12 @@ A `/agent-team` prompt, typed by the owner or fired by the check (The
 check), has already loaded this file: run it from here, and never load
 agent-team again through a tool.
 
+**Before anything else, write down the mode and the argument of that prompt,
+word for word**, such as `run`, argument `#63`, or `run`, no argument. The
+prompt comes before this long file and is easily lost behind it, and a `run`
+that forgets its argument takes the whole pool, other sessions' issues
+included. Only a prompt with nothing after `run` has no argument.
+
 These docs name actions, such as dispatching or waiting, and `harness.md` says
 how Claude Code, Codex and dsh each do them.
 
@@ -192,8 +198,10 @@ still counts as live. An agent counts as running only until its final report;
 one waiting on `Dispatch for me:` still counts as running on its item. After a
 context compaction, reread this file and `harness.md` before the next pass.
 
-1. **Read the pool**: the open issues in scope (Scope). For each, read its
-   comments and its `Depends on #N` lines and check delivery (`rules.md`).
+1. **Read the pool**: the open issues in scope (Scope). Open the pass by
+   naming the argument and the issues it resolves to, and touch no other. For
+   each, read its comments and its `Depends on #N` lines and check delivery
+   (`rules.md`).
    Classify it:
    - **held** -- `agent-team/need-human` or `agent-team/ruling` on it;
    - **backlog** -- `agent-team/backlog` on it: never claimed, until the

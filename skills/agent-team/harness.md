@@ -28,12 +28,12 @@ orchestrator: it runs no pass and sets no timer or check. It dispatches as its
 harness's section says and waits inside its turn until that agent ends: in
 Claude Code, the Agent tool with `run_in_background: false`; in Codex,
 `wait_agent`. Where it cannot dispatch, because no slot is free or its harness
-lets only the orchestrator do it, it ends with `Dispatch for me:` and what that agent is to be handed: the doc, the input and the
-draft's path. The orchestrator dispatches exactly that, adding none of the
-first agent's reasoning, and sends the result back to the first agent as a
-follow-up message (`SendMessage`, Codex's `followup_task`, dsh's
-`send_message`), which resumes it. Refused for want of a slot, either is tried
-again in the next pass.
+lets only the orchestrator do it, it ends with `Dispatch for me:` and what that
+agent is to be handed: the doc, the input and the draft's path. The
+orchestrator dispatches exactly that, adding none of the first agent's
+reasoning, and sends the result back to the first agent as a follow-up message
+(`SendMessage`, Codex's `followup_task`, dsh's `send_message`), which resumes
+it. Refused for want of a slot, either is tried again in the next pass.
 
 Every harness spells this skill's command its own way. Where these docs print
 `/agent-team <mode>` for the owner to run, print the owner's harness's
@@ -63,9 +63,10 @@ When one runs and fails, stop before claiming anything. Tell the owner which
 failed, its error, and the setting your section names, or `gh auth login` when
 the login is what is missing. A line your harness declines to run is not a
 failure: name it in the first report and go on, since the real commands may be
-allowed. A harness that declines every command is one: stop there. Never change the harness's configuration yourself, and never suggest
-turning its sandbox off: these grants are all `agent-team` adds to what a
-developer in that harness needs.
+allowed. A harness that declines every command is one: stop there. Never change
+the harness's configuration yourself, and never suggest turning its sandbox
+off: these grants are all `agent-team` adds to what a developer in that harness
+needs.
 
 ## Claude Code
 
