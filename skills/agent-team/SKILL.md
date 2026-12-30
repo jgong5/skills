@@ -199,11 +199,12 @@ one waiting on `Dispatch for me:` still counts as running on its item. After a
 context compaction, reread this file and `harness.md` before the next pass.
 
 1. **Read the pool**: the open issues in scope (Scope). Open the pass by
-   naming the argument, the issues it resolves to, and the open PRs that
-   deliver one of those. Every step below means these issues and PRs only: any
-   other open PR is another session's, whatever its turn says. For each issue,
-   read its comments and its `Depends on #N` lines and check delivery
-   (`rules.md`).
+   naming the argument, the issues it resolves to, and the PRs in scope: the
+   open ones that deliver one of those issues, those the argument names, and an
+   umbrella's `Overlay:` PR. Every step below means these only, except that a
+   batch gate also takes the PRs below one in its stack: any other open PR is
+   another session's, whatever its turn says. For each issue, read its
+   comments and its `Depends on #N` lines and check delivery (`rules.md`).
    Classify it:
    - **held** -- `agent-team/need-human` or `agent-team/ruling` on it;
    - **backlog** -- `agent-team/backlog` on it: never claimed, until the
@@ -298,8 +299,8 @@ If agents of yours are still running, or, in the short window, a gate of yours
 is under way (Land and gate), whatever the pass landed or dispatched, the pass
 ends by **waiting** (`harness.md`): the first of them to finish, or
 `<check_minutes>` minutes, runs the next full pass. When none is, a pass that
-landed anything is followed by the next pass at once, and one that did not is
-quiet (The quiet pass). Never end your turn between passes any other
+landed or dispatched anything is followed by the next pass at once, and one
+that did neither is quiet (The quiet pass). Never end your turn between passes any other
 way: in some harnesses nothing would start it again.
 
 ### Land and gate
@@ -423,7 +424,8 @@ keeps and deletes it, and how the run ends where there is none.
 One background agent per role per item (`harness.md`, Dispatch), so at most `2 x <max_tasks>`
 developers and reviewers run, beside planners, acceptors and ruling agents.
 Review throughput, not the DAG, is what caps concurrency. Give each
-agent no prose of your own about how to work, and never tell it to load this
+agent no prose of your own about how to work, beyond a note `harness.md` asks
+for, and never tell it to load this
 skill, which is the orchestrator's; hand it:
 
 - as the prompt's first line, the run-location constraints the project's

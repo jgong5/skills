@@ -67,11 +67,13 @@ whose parent has landed as a new squash commit can fail it with nothing
 real to resolve. Land such a child through `batch.py`, alone if need be
 (Land a batch), which gives it the base update it needs.
 
-The same exit 4 comes whenever another PR landed since the review, another
-run's included, and it is no reason to retry, to escalate or to call the task
+Exit 4 with `has moved` comes whenever another PR landed since the review,
+another run's included, and it is no reason to retry, to escalate or to call the task
 delivered: nothing has tested the combined tree. Gate and land the PR through
 `batch.py`, as a batch of one if need be (Land a batch). GitHub calling the PR
-mergeable says only that the text merges.
+mergeable says only that the text merges. Exit 4 has two other causes: a
+failed fetch, which is retried, and a conflict, which goes back to the
+developer.
 
 A PR labeled `agent-team/land-as-merge` lands as a two-parent merge commit
 instead, whose second parent is the approved head, under the same holds,

@@ -26,7 +26,7 @@ other sessions.
 **An agent that needs one of its own** (a planner's plan review) is no
 orchestrator: it runs no pass and sets no timer or check. It dispatches as its
 harness's section says and waits inside its turn until that agent ends: in
-Claude Code, the Agent tool with `run_in_background: false`; in Codex,
+Claude Code, the Agent tool with `run_in_background: false`; in Codex and dsh,
 `wait_agent`. Where it cannot dispatch, because no slot is free or its harness
 lets only the orchestrator do it, it ends with `Dispatch for me:` and what that
 agent is to be handed: the doc, the input and the draft's path. The
