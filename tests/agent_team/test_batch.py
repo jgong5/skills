@@ -14,6 +14,7 @@ OVERLAY = """---
 repo: me/proj
 integration_branch: dev
 remote: origin
+landing_lock: false
 gate_task: true
 design_entry: README.md
 ---
@@ -291,7 +292,7 @@ def test_merge_given_only_spikes_stops_and_writes_no_record(gh, capsys):
     assert not (w / "rec.json").exists()
 
 
-LOCK_OVERLAY = OVERLAY.replace("remote: origin\n", "remote: origin\nlanding_lock: lock\n")
+LOCK_OVERLAY = OVERLAY.replace("landing_lock: false", "landing_lock: lock")
 
 
 @pytest.fixture
@@ -403,7 +404,7 @@ def test_a_merge_given_a_gone_lock_records_a_fresh_one_which_unlock_of_the_old_l
     assert run("unlock", fresh) == 0 and lock_at(gh) is None
 
 
-def test_with_landing_lock_unset_no_record_has_a_lock_and_no_lock_ref_is_pushed(gh, other):
+def test_with_landing_lock_false_no_record_has_a_lock_and_no_lock_ref_is_pushed(gh, other):
     (gh.work / ".claude" / "agent-team.md").write_text(OVERLAY)
     assert run("merge", 1, 2, "--record", "rec.json") == 0
     assert "lock" not in record(gh)
@@ -524,10 +525,10 @@ def test_base_update_whose_approve_names_no_sha_runs_gate_task(gh, capsys):
                                "why": "no targeted command an APPROVE covers"}
 
 
-def test_base_update_with_gate_base_update_unset_runs_gate_task(gh, capsys):
+def test_base_update_with_gate_base_update_false_runs_gate_task(gh, capsys):
     _, tip = gated_pr(gh)
     (gh.work / ".claude" / "agent-team.md").write_text(
-        GATED.replace("gate_base_update: true\n", ""))
+        GATED.replace("gate_base_update: true", "gate_base_update: false"))
     push(gh, 1, commit(gh.work, merge=tip))
     assert gate_of(capsys) == {"gate": "true", "full_pass": None, "why": "gate_base_update is off"}
 
@@ -635,9 +636,9 @@ def test_base_update_failed_on_a_record_with_no_narrowed_gate_posts_nothing_and_
     assert not [c for c in gh.calls if c[:2] == ["pr", "comment"]]
 
 
-def test_base_update_unset_records_no_gate_and_land_posts_no_gate_line(gh):
+def test_base_update_false_records_no_gate_and_land_posts_no_gate_line(gh):
     two_gated(gh)
-    (gh.work / ".claude" / "agent-team.md").write_text(GATED.replace("gate_base_update: true\n", ""))
+    (gh.work / ".claude" / "agent-team.md").write_text(GATED.replace("gate_base_update: true", "gate_base_update: false"))
     assert run("merge", 1, 2, "--record", "rec.json") == 0
     rec = record(gh)
     assert "gate" not in rec and not any("full_pass" in r for r in rec["prs"])
@@ -646,7 +647,7 @@ def test_base_update_unset_records_no_gate_and_land_posts_no_gate_line(gh):
     assert gate_lines(gh, 1) == gate_lines(gh, 2) == []
 
 
-SHORT = GATED.replace("remote: origin\n", "remote: origin\nlanding_lock: lock\n")
+SHORT = GATED.replace("landing_lock: false", "landing_lock: lock")
 
 
 def overlay(gh, text):
@@ -736,11 +737,10 @@ def test_short_window_refusal_keeps_a_lock_it_was_given(gh):
     assert lock_at(gh) == mine and not (gh.work / "rec.json").exists()
 
 
-@pytest.mark.parametrize("unset, gate", [("landing_lock: lock\n", "true"),
-                                         ("gate_base_update: true\n", None)])
-def test_with_either_short_window_key_unset_a_batch_with_a_fallback_is_recorded(gh, unset, gate):
+@pytest.mark.parametrize("on, gate", [("landing_lock: lock", "true"), ("gate_base_update: true", None)])
+def test_with_either_short_window_key_false_a_batch_with_a_fallback_is_recorded(gh, on, gate):
     two_gated(gh, full=(True, False))
-    overlay(gh, SHORT.replace(unset, ""))
+    overlay(gh, SHORT.replace(on, on.split()[0] + " false"))
     assert run("merge", 1, 2, "--record", "rec.json") == 0
     assert record(gh).get("gate") == gate
 
@@ -931,10 +931,10 @@ def test_batch_gate_passed_on_a_narrowed_record_exits_2_and_posts_nothing(gh):
     assert gate_lines(gh, 1) == gate_lines(gh, 2) == []
 
 
-@pytest.mark.parametrize("unset", ["landing_lock: lock\n", "gate_base_update: true\n"])
-def test_batch_gate_commands_exit_2_with_either_short_window_key_unset(gh, unset):
+@pytest.mark.parametrize("on", ["landing_lock: lock", "gate_base_update: true"])
+def test_batch_gate_commands_exit_2_with_either_short_window_key_false(gh, on):
     before = full_batch(gh)
-    overlay(gh, SHORT.replace(unset, ""))
+    overlay(gh, SHORT.replace(on, on.split()[0] + " false"))
     assert run("merge", 1, 2, "--record", "rec.json", "--full") == 2
     assert run("passed", "--record", "full.json", "--status", 0) == 2
     assert run("except", "--record", "full.json", "--issue", 7, "t.py::a") == 2

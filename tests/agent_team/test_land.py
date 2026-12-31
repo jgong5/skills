@@ -19,6 +19,7 @@ OVERLAY = """---
 repo: me/proj
 integration_branch: dev
 remote: origin
+landing_lock: false
 gate_task: true
 design_entry: README.md
 ---
@@ -485,7 +486,7 @@ def test_an_approved_spike_pr_is_closed_unmerged_and_a_held_one_is_not(
     assert json.loads(capsys.readouterr().out) == {"status": "closed", "head": fake_gh.head}
 
 
-LOCK_OVERLAY = OVERLAY.replace("remote: origin\n", "remote: origin\nlanding_lock: lock\n")
+LOCK_OVERLAY = OVERLAY.replace("landing_lock: false", "landing_lock: lock")
 KEYS = {"remote": "origin", "landing_lock": "lock", "landing_lock_hours": "2"}
 
 
@@ -610,7 +611,52 @@ def test_a_spike_closed_while_a_lock_is_held_exits_0_and_leaves_the_lock(
     assert lock_at(repo) == mine
 
 
-def test_with_landing_lock_unset_no_lock_is_taken_and_no_remote_ref_moves(
+def test_a_landing_takes_and_frees_the_default_lock_when_the_overlay_names_none(
+        repo, fake_gh, monkeypatch):
+    (repo.work / ".claude" / "agent-team.md").write_text(OVERLAY.replace("landing_lock: false\n", ""))
+    fake_gh.head = branch_with(repo, ("g", "new"))
+    real, taken = land.lock_take, []
+    monkeypatch.setattr(land, "lock_take", lambda keys, *a: taken.append(keys["landing_lock"]) or real(keys, *a))
+    assert run(monkeypatch) == 0
+    assert taken == ["agent-team-lock/dev"]
+    assert "agent-team-lock" not in git(repo.work, "ls-remote", str(repo.remote))
+
+
+def test_gate_targeted_alone_turns_the_short_window_on(repo, monkeypatch):
+    text = OVERLAY.replace("landing_lock: false\n", "gate_targeted: pytest\n")
+    (repo.work / ".claude" / "agent-team.md").write_text(text)
+    assert land.short_window(land.overlay.load()[0])
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_a_remote_that_refuses_the_lock_branch_exits_2_and_blames_no_other_run(
+        repo, other, monkeypatch, capsys, stale):
+    if stale:  # the remote let a lock in, then refuses to move or delete it
+        with monkeypatch.context() as m:
+            m.setenv("GIT_COMMITTER_DATE", ago(3))
+            old, _ = elsewhere(other, land.lock_take, KEYS, [7])
+        git(repo.remote, "config", "receive.denyNonFastForwards", "true")
+        git(repo.remote, "config", "receive.denyDeletes", "true")
+        assert not elsewhere(other, land.lock_release, KEYS, old)
+        assert "refuses to delete it" in capsys.readouterr().err
+    else:  # a branch named as the lock's directory blocks it
+        git(repo.work, "push", "-q", str(repo.remote), f"{repo.base}:refs/heads/dir")
+    keys = KEYS if stale else {**KEYS, "landing_lock": "dir/lock"}
+    with pytest.raises(SystemExit) as e:
+        land.lock_take(keys, [8])
+    out = capsys.readouterr().out
+    assert e.value.code == 2 and "no other run holds it" in out and "landing_lock" in out
+
+
+def test_a_lock_push_whose_answer_was_lost_is_this_runs_lock(repo, monkeypatch):
+    real = land.git
+    monkeypatch.setattr(land, "git", lambda *a: (128, "connection reset") if a[0] == "push" and not real(*a)[0]
+                        else real(*a))
+    sha, took = land.lock_take(KEYS, [7])
+    assert took and lock_at(repo) == sha
+
+
+def test_with_landing_lock_false_no_lock_is_taken_and_no_remote_ref_moves(
         repo, fake_gh, monkeypatch):
     fake_gh.head = branch_with(repo, ("g", "new"))
     refs = git(repo.work, "ls-remote", str(repo.remote))
@@ -740,8 +786,8 @@ def test_a_lock_on_a_remote_that_cannot_be_read_exits_4(repo, other, monkeypatch
 
 SHORT_OVERLAY = LOCK_OVERLAY.replace(
     "gate_task: true\n", "gate_task: true\ngate_targeted: pytest\ngate_base_update: true\n")
-ONE_KEY_UNSET = [SHORT_OVERLAY.replace("landing_lock: lock\n", ""),
-                 SHORT_OVERLAY.replace("gate_base_update: true\n", "")]
+ONE_KEY_OFF = [SHORT_OVERLAY.replace("landing_lock: lock", "landing_lock: false"),
+                 SHORT_OVERLAY.replace("gate_base_update: true", "gate_base_update: false")]
 
 
 @pytest.fixture
@@ -775,8 +821,8 @@ def test_short_window_refuses_an_approved_pr_landed_alone(repo, short, monkeypat
     assert len(short.puts()) == 1 and lock_at(repo) is None
 
 
-@pytest.mark.parametrize("overlay", ONE_KEY_UNSET, ids=["no lock", "no base update"])
-def test_with_either_short_window_key_unset_a_pr_lands_alone_and_no_stop_landing_issue_is_read(
+@pytest.mark.parametrize("overlay", ONE_KEY_OFF, ids=["no lock", "no base update"])
+def test_with_either_short_window_key_false_a_pr_lands_alone_and_no_stop_landing_issue_is_read(
         repo, short, monkeypatch, overlay):
     (repo.work / ".claude" / "agent-team.md").write_text(overlay)
     short.paused = [9]

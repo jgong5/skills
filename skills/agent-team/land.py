@@ -19,20 +19,20 @@ another sha covers the head when both would land as that tree, the approved
 sha merged from its `git merge-base` with --merge-base, or when the head's
 parents are that sha and the tip and its tree is the gated one.
 
-With `landing_lock` set in the overlay, the landing holds that branch on the
+Unless `landing_lock` is `false`, the landing holds that branch on the
 remote as a lock, taken after the spike close and before the tree check and
 released at every exit: a parentless commit whose subject names the holder,
 pushed with a lease so that only one run holds it. A lock older than
 `landing_lock_hours` is taken over. --lock SHA reuses a lock the caller holds
 while the remote's lock is still SHA, and leaves it held.
 
-With `gate_base_update: true` set as well, the short window is on: after the
+With `gate_base_update` `true` as well, the short window is on: after the
 spike close and before the lock, nothing lands while an issue labeled
 `agent-team/stop-landing` is open, and a PR without --expect-tree is refused,
 since only batch.py checks that its full gate passed.
 
-Exit 0 merged (or a spike closed), 2 overlay problem or a lock branch that is
-no landing lock, 3 hold, landing paused or a lone PR in the short window, 4
+Exit 0 merged (or a spike closed), 2 overlay problem, or a lock branch that is
+no landing lock or that the remote does not let this account write, 3 hold, landing paused or a lone PR in the short window, 4
 tree differs or conflicts, 5 merge failed, 6 the lock is held by another run.
 """
 
@@ -69,9 +69,14 @@ def stop(code, msg):
     sys.exit(code)
 
 
+def locks(keys):
+    """Whether landings hold the landing lock; the overlay turns it off with `landing_lock: false`."""
+    return keys.get("landing_lock", "false") != "false"
+
+
 def short_window(keys):
     """Whether full gates run outside the landing lock, and only a short check inside it."""
-    return "landing_lock" in keys and keys.get("gate_base_update") == "true"
+    return locks(keys) and keys.get("gate_base_update") == "true"
 
 
 def stop_if_paused(keys):
@@ -140,10 +145,11 @@ def held(keys, lock):
 def lock_take(keys, prs, have=None):
     """(sha, took): the landing lock this run holds, and whether it took it now.
 
-    (None, False) when the overlay sets no lock. `have` is kept while the remote's
+    (None, False) when the overlay turns the lock off. `have` is kept while the remote's
     lock is still it. A free lock, or one older than landing_lock_hours, is taken
-    with a new commit pushed under a lease; any other lock exits 6."""
-    if "landing_lock" not in keys:
+    with a new commit pushed under a lease; any other lock exits 6. A remote that
+    refuses the push though no other run took the lock exits 2: waiting cannot help."""
+    if not locks(keys):
         return None, False
     lock = lock_read(keys)
     if have and lock and lock[0] == have:
@@ -158,12 +164,22 @@ def lock_take(keys, prs, have=None):
     # The token keeps two takes in one second from building one commit, which would both hold.
     sha = git("commit-tree", tree, "-m", subject, "-m", secrets.token_hex(16))[1]
     ref = f"refs/heads/{keys['landing_lock']}"
-    rc, out = git("push", "-q", f"--force-with-lease={ref}:{lock[0] if lock else ''}",
-                  keys["remote"], f"{sha}:{ref}")
-    if rc:
-        lock = lock_read(keys)
-        stop(6, held(keys, lock) if lock else f"the landing lock push was refused: {out}")
-    return sha, True
+    for _ in range(2):  # twice, since a holder may have let go between the read and the push
+        rc, out = git("push", "-q", f"--force-with-lease={ref}:{lock[0] if lock else ''}",
+                      keys["remote"], f"{sha}:{ref}")
+        if not rc:
+            return sha, True
+        now = lock_read(keys)
+        if now and now[0] == sha:  # the push landed and only its answer was lost
+            return sha, True
+        if now and (not lock or now[0] != lock[0]):
+            stop(6, held(keys, now))
+        lock = now
+    if "stale info" in out:
+        stop(6, f"landing lock {keys['landing_lock']} was taken and freed by other runs meanwhile: {out}")
+    stop(2, f"{keys['remote']} refuses the landing lock branch {keys['landing_lock']}, and no other run "
+            f"holds it, so nothing can land. Let this account create, update and delete that branch, or set "
+            f"landing_lock in the overlay to another branch, or to false: {out}")
 
 
 def lock_release(keys, sha):
@@ -171,8 +187,10 @@ def lock_release(keys, sha):
     ref = f"refs/heads/{keys['landing_lock']}"
     rc, out = git("push", "-q", f"--force-with-lease={ref}:{sha}", keys["remote"], f":{ref}")
     if rc:
-        print(f"landing lock {sha[:12]} not released, the remote's lock is no longer it: {out}",
-              file=sys.stderr)
+        still = git("ls-remote", keys["remote"], ref)[1].startswith(sha)
+        why = ("the remote refuses to delete it, so later landings will stop on it; let this account "
+               "delete that branch" if still else "the remote's lock is no longer it")
+        print(f"landing lock {sha[:12]} not released, {why}: {out}", file=sys.stderr)
     return not rc
 
 

@@ -4,6 +4,10 @@ Requirement: [#319](https://github.com/jgong5/skills/issues/319), design
 issue [#320](https://github.com/jgong5/skills/issues/320) and its
 [Ruling (b)](https://github.com/jgong5/skills/issues/320#issuecomment-7546702069).
 
+Since 0.34.0 `gate_base_update` is `true` by default when `gate_targeted` is
+set and does not contain `gate_task`; where this document says "unset", read
+`false`.
+
 Each PR gets a **targeted command**: the developer builds it from
 `gate_targeted`, records it on the PR, and runs it as the task gate every
 round; the reviewer checks it every review. With `gate_base_update: true`, a

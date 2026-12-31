@@ -9,8 +9,8 @@ Ruling since (`rules.md`, Escalations): read as in step 1 plus the PR's
 whole thread, reuse `<worktree_root>/<n>` (or recreate it from the PR
 branch), and continue from step 3.
 
-A rule marked **short window** applies only when the overlay sets both
-`landing_lock` and `gate_base_update: true` (`overlay.md`, The short
+A rule marked **short window** applies only when, among the keys you were handed,
+`landing_lock` is not `false` and `gate_base_update` is `true` (`overlay.md`, The short
 window); there it wins over the text beside it.
 
 ## 1. Read and claim

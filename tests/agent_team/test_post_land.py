@@ -8,7 +8,7 @@ import pytest
 
 import post_land
 import pr_state
-from test_land import ONE_KEY_UNSET, SHORT_OVERLAY, Repo, busy_refs, commit, elsewhere, git
+from test_land import ONE_KEY_OFF, SHORT_OVERLAY, Repo, busy_refs, commit, elsewhere, git
 
 HOURS = 3  # not landing_lock_hours' default, so the overlay's value is what counts
 OFF = SHORT_OVERLAY.replace("landing_lock: lock\n", f"landing_lock: lock\nlanding_lock_hours: {HOURS}\n")
@@ -166,10 +166,10 @@ def test_another_context_on_the_tip_is_no_result(repo, github, run):
     assert run("start") == (0, repo.base)
 
 
-@pytest.mark.parametrize("overlay", ONE_KEY_UNSET, ids=["no lock", "no base update"])
+@pytest.mark.parametrize("overlay", ONE_KEY_OFF, ids=["no lock", "no base update"])
 @pytest.mark.parametrize("args", [
     ["start"], ["renew", "SHA"], ["finish", "SHA", "success"], ["last-green"]], ids=lambda a: a[0])
-def test_with_either_key_unset_every_command_exits_2_and_asks_github_nothing(
+def test_with_either_key_false_every_command_exits_2_and_asks_github_nothing(
         repo, monkeypatch, run, overlay, args):
     def refused(args, check=True):
         raise AssertionError(args)

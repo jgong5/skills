@@ -20,14 +20,15 @@ child's base and pushing a base update wherever GitHub's own merge would not
 give the recorded tree.
 A merged PR is skipped, so a rerun resumes. Exits as land.py does.
 
-With `landing_lock` set in the overlay, the batch window holds land.py's
+Unless `landing_lock` is `false`, the batch window holds land.py's
 landing lock. `merge` takes it first, or keeps --lock SHA while the remote's
 lock is still SHA; on a failure exit it releases a lock it took, and on
 success writes the lock to FILE as `lock`. `land` holds FILE's lock, or takes
 a fresh one when it is gone, checks before each PR that the remote's lock is
 still it (exit 6 if not), and releases it at every exit. `unlock SHA` deletes
 the lock only while it is SHA (exit 6 if not); bare `unlock` deletes the
-landing lock whoever holds it and prints its holder. Exit 6, from any of
+landing lock whoever holds it and prints its holder; exit 2 when the remote
+refuses the delete. Exit 6, from any of
 them, means another run holds the lock.
 
 With `gate_base_update: true`, `merge` also writes FILE's `gate`, the command
@@ -262,15 +263,15 @@ def gate(keys, s, tip, head, tree):
 
 def unlock(keys, sha=None):
     """Delete the landing lock: only while it is `sha` when given, else whoever holds it."""
-    if "landing_lock" not in keys:
-        stop(2, "the overlay sets no landing_lock")
+    if not land.locks(keys):
+        stop(2, "landing_lock is false")
     lock = land.lock_read(keys)
     if not lock:
         stop(0, f"no landing lock {keys['landing_lock']} on {keys['remote']}")
     if sha and lock[0] != sha:
         stop(6, land.held(keys, lock))
     if not land.lock_release(keys, lock[0]):
-        stop(6, "the landing lock moved while it was being deleted")
+        stop(2, "the landing lock was not deleted")
     print("deleted: " + land.held(keys, lock))
 
 
@@ -308,7 +309,7 @@ def main(argv=None):
         stop(2, "\n".join(problems))
     full = a.cmd == "merge" and a.full
     if (full or a.cmd in ("passed", "except")) and not land.short_window(keys):
-        stop(2, "the short window is off: it needs landing_lock and gate_base_update: true")
+        stop(2, "the short window is off: it needs a landing_lock and gate_base_update: true")
     if full:
         merge(keys, a.prs, a.record, full=True)
     elif a.cmd == "merge":

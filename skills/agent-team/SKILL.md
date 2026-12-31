@@ -263,7 +263,10 @@ context compaction, reread this file and `harness.md` before the next pass.
    `land.py` or `batch.py` means another run holds the landing lock: land
    nothing more this pass, end any window the pass holds with `batch.py
    unlock <its sha>` (`land.md`, Landing lock), report the holder and time
-   the exit printed, and go on. In the short window, Land and gate (below)
+   the exit printed, and go on. Exit 2 naming the lock branch means the
+   remote refuses it and nothing can land until the owner acts: put its
+   message first in the report, land nothing more this pass, and go on with
+   the rest. Report a `not released` warning from a landing the same way. In the short window, Land and gate (below)
    says what this step lands, and which gates it starts.
 3. **Review.** Dispatch a reviewer (below) for each PR in scope whose turn is
    `reviewer` and that has no agent of yours running on it.

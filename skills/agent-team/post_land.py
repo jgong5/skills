@@ -7,7 +7,7 @@ Usage: post_land.py start [--ref REV]
        post_land.py last-green [--ref REV]
 
 Run from inside the repository, in the short window (land.py: `landing_lock`
-set and `gate_base_update: true`). `start` claims the gate of the integration
+not `false` and `gate_base_update` `true`). `start` claims the gate of the integration
 branch's fetched tip: it posts `pending` there and prints the tip's sha, unless
 the tip has a result (exit 3) or a recent commit's `pending` is younger than
 `landing_lock_hours`, a gate another run has under way (exit 6). An older
@@ -105,7 +105,7 @@ def main(argv=None):
     if problems:
         stop(2, "\n".join(problems))
     if not land.short_window(keys):
-        stop(2, "the short window is off: it needs landing_lock and gate_base_update: true")
+        stop(2, "the short window is off: it needs a landing_lock and gate_base_update: true")
     if a.cmd == "start":
         start(keys)
     elif a.cmd == "renew":

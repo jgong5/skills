@@ -217,24 +217,23 @@ PR. The `conversation_language` key sets the language agents
 use when they talk to you. The optional `gate_targeted` key is the starting
 point of each PR's targeted command, a faster gate that selects the tests
 the change reaches; developers run it instead of the full
-gate, which still runs on every batch before landing. With
-`gate_base_update: true` beside it, a PR that already passed the full gate
+gate, which still runs on every batch before landing. Setting it also turns
+`gate_base_update` on, unless you set that to `false`: a PR that already passed the full gate
 and is gated again only because its base moved runs its targeted command
 instead, and so does a batch of such PRs; `batch.py` checks each from the
 PR's thread and falls back to the full gate when it cannot narrow, and
 every narrowed run is recorded on the PR. When a batch goes red, each PR is
-gated alone, `gate_jobs` at a time (default: `max_tasks`). Runs that share
-an integration branch, on one machine or several, can set `landing_lock`
-to a branch name: each landing then holds that branch on the remote as a
-lock, and a run refused it lands nothing that pass. Set with
-`gate_base_update: true`, it turns on the short window (below). The full key
+gated alone, `gate_jobs` at a time (default: `max_tasks`). Each landing holds
+a branch on the remote, `agent-team-lock/<integration branch>`, as a lock against other
+runs, on this machine or another; a run refused it lands nothing that pass.
+`landing_lock` names another branch, or `false` for no lock. The lock and
+`gate_base_update` together turn on the short window (below). The full key
 table is in [`skills/agent-team/overlay.md`](skills/agent-team/overlay.md).
 
 ### The short window
 
-With `landing_lock` alone, the full gate runs while the lock is held, so every
-run waits for it. With `gate_base_update: true` as well, it runs outside the
-lock:
+With the lock alone, the full gate runs while it is held, so every run waits
+for it. With `gate_base_update` on as well, it runs outside the lock:
 
 - **One full gate per batch.** A run merges its approved PRs onto the tip and
   gates them as one tree, in the background; `gate_jobs` then limits the full
@@ -252,9 +251,15 @@ lock:
   and every run stops landing until you close it; development, reviews and
   gates go on. No run opens one.
 
-A project that already sets both keys gets this with 0.30.0. Update every
-session that shares the branch: an older version still gates inside the lock
-and does not see a pause. The design is [`parallel-gate.md`](parallel-gate.md).
+Since 0.34.0 this is the default for a project whose `gate_targeted` is set and
+does not contain `gate_task`; any other gets the lock alone, and one that sets
+`gate_base_update: true` with such a `gate_targeted` is told to change it. To land as before 0.34.0, set both
+`landing_lock` and `gate_base_update` to `false`, once no session runs an older
+version, which reads that `false` as a branch name. The account needs the
+right to create, update and delete the lock branch, and `landing_lock_hours`
+(default 2) must be longer than a landing with its gates. Update every session that shares the branch: a version
+before 0.34.0 takes no lock unless the overlay names one, and one before 0.30.0
+still gates inside the lock and does not see a pause. The design is [`parallel-gate.md`](parallel-gate.md).
 
 ### Safety model
 
@@ -307,6 +312,8 @@ claude plugin install agent-team@jgong5
 
 - `gh` 2.72.0 or newer (`gh pr view --json closingIssuesReferences`),
   authenticated with write access to the overlay's `repo`
+  (a fine-grained token needs Contents, Issues, Pull requests and, for
+  `gate_post_land` in the short window, Commit statuses, each read and write)
 - git 2.40 or newer (`merge-tree --write-tree --merge-base`)
 - Python 3.10 or newer, standard library only
 - Recommended: the [`ponytail`](https://github.com/DietrichGebert/ponytail)
