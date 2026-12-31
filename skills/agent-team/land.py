@@ -170,9 +170,13 @@ def lock_take(keys, prs, have=None):
         if not rc:
             return sha, True
         now = lock_read(keys)
+        if now and now[0] == sha:  # the push landed and only its answer was lost
+            return sha, True
         if now and (not lock or now[0] != lock[0]):
             stop(6, held(keys, now))
         lock = now
+    if "stale info" in out:
+        stop(6, f"landing lock {keys['landing_lock']} was taken and freed by other runs meanwhile: {out}")
     stop(2, f"{keys['remote']} refuses the landing lock branch {keys['landing_lock']}, and no other run "
             f"holds it, so nothing can land. Let this account create, update and delete that branch, or set "
             f"landing_lock in the overlay to another branch, or to false: {out}")

@@ -27,7 +27,8 @@ success writes the lock to FILE as `lock`. `land` holds FILE's lock, or takes
 a fresh one when it is gone, checks before each PR that the remote's lock is
 still it (exit 6 if not), and releases it at every exit. `unlock SHA` deletes
 the lock only while it is SHA (exit 6 if not); bare `unlock` deletes the
-landing lock whoever holds it and prints its holder. Exit 6, from any of
+landing lock whoever holds it and prints its holder; exit 2 when the remote
+refuses the delete. Exit 6, from any of
 them, means another run holds the lock.
 
 With `gate_base_update: true`, `merge` also writes FILE's `gate`, the command
@@ -270,7 +271,7 @@ def unlock(keys, sha=None):
     if sha and lock[0] != sha:
         stop(6, land.held(keys, lock))
     if not land.lock_release(keys, lock[0]):
-        stop(6, "the landing lock was not deleted")
+        stop(2, "the landing lock was not deleted")
     print("deleted: " + land.held(keys, lock))
 
 

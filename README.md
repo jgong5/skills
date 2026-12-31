@@ -251,8 +251,9 @@ for it. With `gate_base_update` on as well, it runs outside the lock:
   and every run stops landing until you close it; development, reviews and
   gates go on. No run opens one.
 
-Since 0.34.0 this is the default for a project that sets `gate_targeted`; one
-that does not gets the lock alone. To land as before 0.34.0, set both
+Since 0.34.0 this is the default for a project whose `gate_targeted` is set and
+does not contain `gate_task`; any other gets the lock alone, and one that sets
+`gate_base_update: true` with such a `gate_targeted` is told to change it. To land as before 0.34.0, set both
 `landing_lock` and `gate_base_update` to `false`, once no session runs an older
 version, which reads that `false` as a branch name. The account needs the
 right to create, update and delete the lock branch, and `landing_lock_hours`
@@ -311,6 +312,8 @@ claude plugin install agent-team@jgong5
 
 - `gh` 2.72.0 or newer (`gh pr view --json closingIssuesReferences`),
   authenticated with write access to the overlay's `repo`
+  (a fine-grained token needs Contents, Issues, Pull requests and, for
+  `gate_post_land` in the short window, Commit statuses, each read and write)
 - git 2.40 or newer (`merge-tree --write-tree --merge-base`)
 - Python 3.10 or newer, standard library only
 - Recommended: the [`ponytail`](https://github.com/DietrichGebert/ponytail)

@@ -648,6 +648,14 @@ def test_a_remote_that_refuses_the_lock_branch_exits_2_and_blames_no_other_run(
     assert e.value.code == 2 and "no other run holds it" in out and "landing_lock" in out
 
 
+def test_a_lock_push_whose_answer_was_lost_is_this_runs_lock(repo, monkeypatch):
+    real = land.git
+    monkeypatch.setattr(land, "git", lambda *a: (128, "connection reset") if a[0] == "push" and not real(*a)[0]
+                        else real(*a))
+    sha, took = land.lock_take(KEYS, [7])
+    assert took and lock_at(repo) == sha
+
+
 def test_with_landing_lock_false_no_lock_is_taken_and_no_remote_ref_moves(
         repo, fake_gh, monkeypatch):
     fake_gh.head = branch_with(repo, ("g", "new"))

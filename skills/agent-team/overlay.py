@@ -156,7 +156,7 @@ def load(path=None, ref=None):
     keys.setdefault("gate_base_update", "true" if "gate_targeted" in keys and not whole else "false")
     if whole and keys["landing_lock"] != "false" and keys["gate_base_update"] == "true":
         problems.append("gate_targeted contains gate_task, so with gate_base_update and landing_lock on "
-                        "no PR lands: narrow it, or set gate_base_update: false")
+                        "no PR lands: narrow it, or set gate_base_update: false, or landing_lock: false")
     for k in INTEGER:
         if not keys[k].isdigit() or int(keys[k]) < 1:
             problems.append(f"{k} must be a positive integer, got {keys[k]!r}")
