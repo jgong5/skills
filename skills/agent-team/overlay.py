@@ -20,7 +20,7 @@ DIRS = (".agents", ".claude")  # .claude is where overlays lived before other ha
 NAME = "agent-team.md"
 LOCAL_NAME = "agent-team.local.md"
 REQUIRED = ("repo", "integration_branch", "gate_task", "design_entry")
-DEFAULTS = {"publish_language": "English", "max_tasks": "5", "split_loc": "1000",
+DEFAULTS = {"publish_language": "English", "max_tasks": "5", "split_loc": "2000",
             "landing_lock_hours": "2", "check_minutes": "30"}
 OPTIONAL = ("remote", "never_touch", "gate_targeted", "gate_post_land", "new_tests_dir",
             "import_check", "worktree_root", "task_label", "prose_tests",
