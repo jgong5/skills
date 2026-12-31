@@ -21,11 +21,11 @@ NAME = "agent-team.md"
 LOCAL_NAME = "agent-team.local.md"
 REQUIRED = ("repo", "integration_branch", "gate_task", "design_entry")
 DEFAULTS = {"publish_language": "English", "max_tasks": "5", "split_loc": "1000",
-            "landing_lock_hours": "2", "check_minutes": "30"}
+            "landing_lock_hours": "2", "check_minutes": "30",
+            "landing_lock": "agent-team/landing-lock"}
 OPTIONAL = ("remote", "never_touch", "gate_targeted", "gate_post_land", "new_tests_dir",
             "import_check", "worktree_root", "task_label", "prose_tests",
-            "conversation_language", "test_files", "gate_jobs", "landing_lock",
-            "gate_base_update")
+            "conversation_language", "test_files", "gate_jobs", "gate_base_update")
 INTEGER = ("max_tasks", "split_loc", "gate_jobs", "landing_lock_hours", "check_minutes")
 KEYS = REQUIRED + OPTIONAL + tuple(DEFAULTS) + ("gate_wave",)  # gate_wave: deprecated alias
 
@@ -147,6 +147,9 @@ def load(path=None, ref=None):
     for k, v in DEFAULTS.items():
         keys.setdefault(k, v)
     keys.setdefault("gate_jobs", keys["max_tasks"])
+    keys.setdefault("gate_base_update", "true" if "gate_targeted" in keys else "false")
+    if keys["landing_lock"] == "false":  # readers test for the key, so off is absent
+        del keys["landing_lock"]
     for k in INTEGER:
         if not keys[k].isdigit() or int(keys[k]) < 1:
             problems.append(f"{k} must be a positive integer, got {keys[k]!r}")

@@ -176,10 +176,10 @@ review of the resolution.
 
 ## Landing lock
 
-With `landing_lock` set in the overlay, a landing holds that branch on
-`<remote>` as a lock, so no other run, on this machine or another, lands on
-`<integration_branch>` meanwhile. Unset, no lock is taken and this section
-does not apply.
+A landing holds the branch `<landing_lock>` on `<remote>` as a lock, so no
+other run, on this machine or another, lands on `<integration_branch>`
+meanwhile. When the overlay sets `landing_lock` to `false`, no lock is taken
+and this section does not apply.
 
 - **The window.** `land.py` alone holds the lock from just before its tree
   check to its exit; a spike close takes none, since it lands nothing. A
@@ -217,9 +217,9 @@ branch is exit 2, naming it.
 
 ## Short window
 
-On when the overlay sets both `landing_lock` and `gate_base_update: true`;
-with either unset, skip this section and Red branch. One `<gate_task>` run
-covers a batch of approved PRs before any of them meets the lock, so the lock
+On when `landing_lock` is a branch and `gate_base_update` is `true`, as both
+are by default in a project that sets `gate_targeted`; with either off, skip
+this section and Red branch. One `<gate_task>` run covers a batch of approved PRs before any of them meets the lock, so the lock
 is held only for the merge and the PRs' targeted commands. Everything but a
 spike lands through `batch.py`: `land.py <pr>` on its own exits 3.
 
