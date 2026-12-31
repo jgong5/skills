@@ -67,7 +67,7 @@ def test_load_resolves_remote_defaults_and_worktree_root(tmp_path, monkeypatch):
     keys, _, problems = overlay.load()
     assert problems == []
     assert keys["remote"] == "fork"
-    assert keys["max_tasks"] == "3" and keys["split_loc"] == "1000"
+    assert keys["max_tasks"] == "3" and keys["split_loc"] == "2000"
     assert keys["publish_language"] == "English"
     assert Path(keys["worktree_root"]) == main.parent.resolve() / "proj-worktrees"
 
