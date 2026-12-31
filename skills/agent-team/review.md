@@ -37,8 +37,8 @@ the developer's tree, and run `<import_check>` there when it is set.
   the one later gates may run in place of `<gate_task>`. So is a latest
   line with anything after its closing backtick, or a backtick inside the
   command: it is not read, and the command before it stays in force.
-- **The targeted command in the short window** (`landing_lock` set and
-  `<gate_base_update>` `true`; `overlay.md`, The short window) is judged by
+- **The targeted command in the short window** (`<landing_lock>` not `false`
+  and `<gate_base_update>` `true`; `overlay.md`, The short window) is judged by
   its narrower scope instead (`develop.md`, Pass the gates): the tests the
   PR adds or modifies, or the one closest existing test when there are none,
   and, once the PR has a full pass, those a red gate's `REQUEST CHANGES`

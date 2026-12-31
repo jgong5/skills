@@ -224,7 +224,7 @@ instead, and so does a batch of such PRs; `batch.py` checks each from the
 PR's thread and falls back to the full gate when it cannot narrow, and
 every narrowed run is recorded on the PR. When a batch goes red, each PR is
 gated alone, `gate_jobs` at a time (default: `max_tasks`). Each landing holds
-a branch on the remote, `agent-team/landing-lock`, as a lock against other
+a branch on the remote, `agent-team-lock/<integration branch>`, as a lock against other
 runs, on this machine or another; a run refused it lands nothing that pass.
 `landing_lock` names another branch, or `false` for no lock. The lock and
 `gate_base_update` together turn on the short window (below). The full key
@@ -252,8 +252,11 @@ for it. With `gate_base_update` on as well, it runs outside the lock:
   gates go on. No run opens one.
 
 Since 0.34.0 this is the default for a project that sets `gate_targeted`; one
-that does not gets the lock alone. Set `landing_lock` or `gate_base_update` to
-`false` to keep it off. Update every session that shares the branch: a version
+that does not gets the lock alone. To land as before 0.34.0, set both
+`landing_lock` and `gate_base_update` to `false`, once no session runs an older
+version, which reads that `false` as a branch name. The account needs the
+right to create, update and delete the lock branch, and `landing_lock_hours`
+(default 2) must be longer than a landing with its gates. Update every session that shares the branch: a version
 before 0.34.0 takes no lock unless the overlay names one, and one before 0.30.0
 still gates inside the lock and does not see a pause. The design is [`parallel-gate.md`](parallel-gate.md).
 

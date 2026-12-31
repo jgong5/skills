@@ -21,12 +21,13 @@ NAME = "agent-team.md"
 LOCAL_NAME = "agent-team.local.md"
 REQUIRED = ("repo", "integration_branch", "gate_task", "design_entry")
 DEFAULTS = {"publish_language": "English", "max_tasks": "5", "split_loc": "1000",
-            "landing_lock_hours": "2", "check_minutes": "30",
-            "landing_lock": "agent-team/landing-lock"}
+            "landing_lock_hours": "2", "check_minutes": "30"}
 OPTIONAL = ("remote", "never_touch", "gate_targeted", "gate_post_land", "new_tests_dir",
             "import_check", "worktree_root", "task_label", "prose_tests",
-            "conversation_language", "test_files", "gate_jobs", "gate_base_update")
+            "conversation_language", "test_files", "gate_jobs", "landing_lock",
+            "gate_base_update")
 INTEGER = ("max_tasks", "split_loc", "gate_jobs", "landing_lock_hours", "check_minutes")
+SWITCHES = ("true", "false", "yes", "no", "on", "off")
 KEYS = REQUIRED + OPTIONAL + tuple(DEFAULTS) + ("gate_wave",)  # gate_wave: deprecated alias
 
 
@@ -147,9 +148,15 @@ def load(path=None, ref=None):
     for k, v in DEFAULTS.items():
         keys.setdefault(k, v)
     keys.setdefault("gate_jobs", keys["max_tasks"])
-    keys.setdefault("gate_base_update", "true" if "gate_targeted" in keys else "false")
-    if keys["landing_lock"] == "false":  # readers test for the key, so off is absent
-        del keys["landing_lock"]
+    # One lock per integration branch, and not under agent-team/: a branch named agent-team blocks that.
+    keys.setdefault("landing_lock", f"agent-team-lock/{keys.get('integration_branch')}")
+    if keys["landing_lock"] != "false" and keys["landing_lock"].strip("'\"").lower() in SWITCHES:
+        problems.append(f"landing_lock must be a branch name or false, unquoted, got {keys['landing_lock']!r}")
+    whole = keys.get("gate_task", "\n") in keys.get("gate_targeted", "")  # in the short window, no PR could land
+    keys.setdefault("gate_base_update", "true" if "gate_targeted" in keys and not whole else "false")
+    if whole and keys["landing_lock"] != "false" and keys["gate_base_update"] == "true":
+        problems.append("gate_targeted contains gate_task, so with gate_base_update and landing_lock on "
+                        "no PR lands: narrow it, or set gate_base_update: false")
     for k in INTEGER:
         if not keys[k].isdigit() or int(keys[k]) < 1:
             problems.append(f"{k} must be a positive integer, got {keys[k]!r}")

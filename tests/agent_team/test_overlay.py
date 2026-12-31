@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 import overlay
 
 GOOD = """---
@@ -276,11 +278,11 @@ def test_landing_lock_is_on_unless_false_and_its_hours_default_to_2_and_must_be_
         tmp_path, monkeypatch):
     main = repo_with(tmp_path, monkeypatch, GOOD)
     keys, _, problems = overlay.load()
-    assert problems == [] and keys["landing_lock"] == "agent-team/landing-lock"
+    assert problems == [] and keys["landing_lock"] == "agent-team-lock/dev"
     assert keys["landing_lock_hours"] == "2"
     write_local(main, "---\nlanding_lock: false\n---\n")
     keys, _, problems = overlay.load()
-    assert problems == [] and "landing_lock" not in keys
+    assert problems == [] and keys["landing_lock"] == "false"
     (main / ".claude" / "agent-team.local.md").unlink()
     (main / ".claude" / "agent-team.md").write_text(
         GOOD.replace("max_tasks: 3", "landing_lock: lock\nlanding_lock_hours: 0"))
@@ -413,3 +415,22 @@ def test_an_unreadable_dir_is_a_problem_not_a_crash(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "read_text", denied)
     problem, = overlay.load()[2]
     assert problem.startswith("cannot read") and problem.endswith("Permission denied")
+
+
+@pytest.mark.parametrize("value", ["true", "False", '"false"', "no"])
+def test_a_switch_word_is_no_landing_lock_branch(tmp_path, monkeypatch, value):
+    repo_with(tmp_path, monkeypatch, GOOD.replace("max_tasks: 3", f"landing_lock: {value}"))
+    problem, = overlay.load()[2]
+    assert problem.startswith("landing_lock must be a branch name or false")
+
+
+def test_a_gate_targeted_that_contains_gate_task_does_not_turn_the_short_window_on(tmp_path, monkeypatch):
+    whole = "gate_targeted: pytest -q && ruff check . --quiet"
+    main = repo_with(tmp_path, monkeypatch, GOOD.replace("max_tasks: 3", whole))
+    keys, _, problems = overlay.load()
+    assert problems == [] and keys["gate_base_update"] == "false"
+    write_local(main, "---\ngate_base_update: true\n---\n")
+    problem, = overlay.load()[2]
+    assert problem.startswith("gate_targeted contains gate_task")
+    write_local(main, "---\ngate_base_update: true\nlanding_lock: false\n---\n")
+    assert overlay.load()[2] == []

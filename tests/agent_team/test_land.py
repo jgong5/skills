@@ -618,8 +618,34 @@ def test_a_landing_takes_and_frees_the_default_lock_when_the_overlay_names_none(
     real, taken = land.lock_take, []
     monkeypatch.setattr(land, "lock_take", lambda keys, *a: taken.append(keys["landing_lock"]) or real(keys, *a))
     assert run(monkeypatch) == 0
-    assert taken == ["agent-team/landing-lock"]
-    assert "landing-lock" not in git(repo.work, "ls-remote", str(repo.remote))
+    assert taken == ["agent-team-lock/dev"]
+    assert "agent-team-lock" not in git(repo.work, "ls-remote", str(repo.remote))
+
+
+def test_gate_targeted_alone_turns_the_short_window_on(repo, monkeypatch):
+    text = OVERLAY.replace("landing_lock: false\n", "gate_targeted: pytest\n")
+    (repo.work / ".claude" / "agent-team.md").write_text(text)
+    assert land.short_window(land.overlay.load()[0])
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_a_remote_that_refuses_the_lock_branch_exits_2_and_blames_no_other_run(
+        repo, other, monkeypatch, capsys, stale):
+    if stale:  # the remote let a lock in, then refuses to move or delete it
+        with monkeypatch.context() as m:
+            m.setenv("GIT_COMMITTER_DATE", ago(3))
+            old, _ = elsewhere(other, land.lock_take, KEYS, [7])
+        git(repo.remote, "config", "receive.denyNonFastForwards", "true")
+        git(repo.remote, "config", "receive.denyDeletes", "true")
+        assert not elsewhere(other, land.lock_release, KEYS, old)
+        assert "refuses to delete it" in capsys.readouterr().err
+    else:  # a branch named as the lock's directory blocks it
+        git(repo.work, "push", "-q", str(repo.remote), f"{repo.base}:refs/heads/dir")
+    keys = KEYS if stale else {**KEYS, "landing_lock": "dir/lock"}
+    with pytest.raises(SystemExit) as e:
+        land.lock_take(keys, [8])
+    out = capsys.readouterr().out
+    assert e.value.code == 2 and "no other run holds it" in out and "landing_lock" in out
 
 
 def test_with_landing_lock_false_no_lock_is_taken_and_no_remote_ref_moves(

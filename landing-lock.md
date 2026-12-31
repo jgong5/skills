@@ -3,6 +3,10 @@
 Requirement: [#290](https://github.com/jgong5/skills/issues/290), from
 [#289](https://github.com/jgong5/skills/issues/289).
 
+Since 0.34.0 the lock is on by default, on `agent-team-lock/<integration
+branch>`, and `landing_lock: false` turns it off; where this document says
+"unset", read `false`.
+
 With `landing_lock` set in the overlay, a run holds a lock branch on
 `<remote>` for its whole landing window, so no other run on any machine
 lands on the integration branch inside it. Unset, nothing changes.

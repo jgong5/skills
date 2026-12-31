@@ -47,8 +47,8 @@ Pass `--ref` whenever the run has one (`SKILL.md`, Step 0), here and on
 every `batch.py` call, so the overlay is read as committed at that ref.
 Pass `--lock` inside a landing window (Landing lock).
 
-It refuses on an overlay problem or a `landing_lock` branch that is no
-landing lock (exit 2), a hold (exit 3), another run's landing lock (exit 6,
+It refuses on an overlay problem, or a `landing_lock` branch that is no
+landing lock or that the remote does not let this account write (exit 2), a hold (exit 3), another run's landing lock (exit 6,
 Landing lock), or a tree that would land other than the approved one
 (exit 4). Otherwise it squashes the approved sha through GitHub's
 merge-async endpoint, with the title ending
@@ -107,8 +107,8 @@ follows a conflict. From the main worktree, with the PRs in landing order
    which is closed alone with `land.py` (Land one PR). It refuses on a hold,
    on a PR whose base is neither `<integration_branch>` nor an earlier PR's
    branch, when only spikes were given (all exit 3), on a conflict
-   (exit 4), and on another run's landing lock (exit 6). With
-   `landing_lock` set, it opens the window: it takes the lock, or keeps
+   (exit 4), and on another run's landing lock (exit 6). Unless
+   `landing_lock` is `false`, it opens the window: it takes the lock, or keeps
    the one `--lock` names, and writes it to the record as `lock`
    (Landing lock). With `gate_base_update` set to `true`, it also writes
    the record's `gate`: the PRs' distinct targeted commands joined by
@@ -202,6 +202,10 @@ and this section does not apply.
   when there is none. A red batch with
   nothing left to land ends its window this way, so the lock is not left
   to go stale.
+- **Not writable.** Exit 2 naming the lock means that the remote refuses the
+  branch though no other run holds it: a protection rule, a missing right, or
+  another branch whose name blocks it. Every landing fails until that changes,
+  so give the owner the message, which names the ways out.
 - **Stale takeover.** A lock older than `landing_lock_hours` is taken over
   by the next run that needs it, its holder presumed dead, and stderr names
   the holder replaced. Nothing refreshes a lock during a long gate, so set

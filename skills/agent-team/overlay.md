@@ -40,7 +40,7 @@ still in an unlanded PR (`--ref <remote>/<PR branch>`).
 | `design_entry` | yes | -- | The document developers and reviewers read first (design principles, or the README that indexes them). |
 | `remote` | no | the one remote whose URL points at `repo` | Name of that remote; set it only when zero or several match. |
 | `gate_targeted` | no | -- | The starting point of each PR's targeted command, the task gate in place of `gate_task` (`develop.md`, Pass the gates). It selects the tests the change itself reaches. A project with no selector script sets it to its plain test runner, keeping `gate_task`'s exclusions. Runs from a worktree's root; exit 0 is a pass. A regression it misses still meets the batch gate before landing. |
-| `gate_base_update` | no | `true` when `gate_targeted` is set, else `false` | `true` or `false`, written unquoted: the parser keeps quotes, so `"true"` is a problem, as is `true` without `gate_targeted`. With `true`, a PR that already passed `gate_task` and is gated again only because its base moved runs its targeted command instead (`develop.md`, Pass the gates), and a batch of such PRs runs their targeted commands in place of `gate_task` (`land.md`, Land a batch); `batch.py gate` decides, falling back to `gate_task`, and every narrowed run is recorded on the PR. A regression only `gate_task` would catch in the merged tree can then land, so set `gate_post_land` beside it, except in the short window (below), where that key is optional and the next batch gate finds it. Together with `landing_lock`, `true` turns the short window on. |
+| `gate_base_update` | no | `true` when `gate_targeted` is set and does not contain `gate_task`, else `false` | `true` or `false`, written unquoted: the parser keeps quotes, so `"true"` is a problem, as is `true` without `gate_targeted`. With `true`, a PR that already passed `gate_task` and is gated again only because its base moved runs its targeted command instead (`develop.md`, Pass the gates), and a batch of such PRs runs their targeted commands in place of `gate_task` (`land.md`, Land a batch); `batch.py gate` decides, falling back to `gate_task`, and every narrowed run is recorded on the PR. A regression only `gate_task` would catch in the merged tree can then land, so set `gate_post_land` beside it, except in the short window (below), where that key is optional and the next batch gate finds it. Together with `landing_lock`, `true` turns the short window on. |
 | `never_touch` | no | -- | Repositories agents never write to (comma-separated), typically the upstream. |
 | `gate_post_land` | no | -- | A gate run once on `integration_branch` after a `run` lands work, judged as a delta (`land.md`, After landing). It never holds a landing, so a change only it covers can land broken; slow tests and tests needing a scarce resource usually go here. A project that runs that gate on its own schedule (daily, say) leaves it unset. In the short window (below), it is optional too. Set, it runs on the landed tip and finds sooner what the targeted commands miss. Unset, nothing runs after a landing: each batch gate runs on the current tip, so it also tests what landed before it, and that is what such a project relies on. `gate_wave` is its deprecated alias: it still loads, with a warning, and setting both in one file is a problem. |
 | `new_tests_dir` | no | -- | Where a task's new tests go. |
@@ -52,7 +52,7 @@ still in an unlanded PR (`--ref <remote>/<PR branch>`).
 | `check_minutes` | no | `30` | Minutes between a waiting `run`'s checks of GitHub (`SKILL.md`, The check): the longest an answer from someone else waits unread. A finished agent or gate still wakes the run at once. Must divide 60. |
 | `gate_jobs` | no | `max_tasks`'s value | Gates run at once when a red batch gates each PR alone (`land.md`, Land a batch). In the short window (below), full gates run at once per machine, the post-land gate counted in: set it in each machine's local file, and split the number between two checkouts on one machine. |
 | `split_loc` | no | `1000` | A task estimated above this many lines, tests included, is decomposed. |
-| `landing_lock` | no | `agent-team/landing-lock` | A branch on `remote` that `land.py` and `batch.py` hold as a lock while they land, so no other run on any machine lands on `integration_branch` meanwhile. A run refused it lands nothing that pass (exit 6). `false` turns it off: no lock is taken. It protects only against runs that take it too, so while some sessions still run an agent-team older than 0.34.0, which has no default here, set it in the overlay. Together with `gate_base_update: true`, it turns the short window on (below). |
+| `landing_lock` | no | `agent-team-lock/<integration_branch>` | A branch on `remote` that `land.py` and `batch.py` hold as a lock while they land, so no other run on any machine lands on `integration_branch` meanwhile. A run refused it lands nothing that pass (exit 6). The account needs the right to create, update and delete it. `false`, unquoted, turns it off: no lock is taken. An agent-team older than 0.34.0 has no default here and reads `false` as a branch name, so while some sessions still run one, name a branch in the overlay, and set `false` only once none does. Together with `gate_base_update: true`, it turns the short window on (below). |
 | `landing_lock_hours` | no | `2` | Age after which another run takes the landing lock over, its holder presumed dead. Raise it above the longest landing window, gate included. In the short window (below), raise it above the post-land gate's length too: a post-land gate pending longer is presumed dead. Each full or post-land gate must also finish within the longest background timeout of the tool that runs it, since one that times out is red. |
 | `task_label` | no | -- | When set, only open issues with this label are in the pool; when absent, every open issue in `repo` is. |
 | `prose_tests` | no | -- | Test files that pin prose by design (comma-separated globs, relative to the repository root); "Prose is not a test subject" (`rules.md`) does not apply to them. |
@@ -61,8 +61,8 @@ still in an unlanded PR (`--ref <remote>/<PR branch>`).
 ## The short window
 
 `landing_lock` and `gate_base_update: true` together turn it on, so a project
-that sets `gate_targeted` has it unless it sets one of the two to `false`; with
-either off, nothing marked "short window" in these docs applies. In it no full
+that sets `gate_targeted` has it unless it sets one of the two to `false` or its
+`gate_targeted` contains `gate_task`; with either off, nothing marked "short window" in these docs applies. In it no full
 gate runs while the landing lock is held:
 
 - `gate_task` runs outside the lock, once per batch of approved PRs merged
@@ -93,12 +93,18 @@ owner; every value you propose carries the source you read it from.
    pytest settings, `package.json` scripts, a `Makefile` `test` target,
    `Cargo.toml`). Combine test and lint into one `&&` line. Propose
    `gate_targeted` beside it, the project's plain test runner with the same
-   exclusions when it has no selector script: without it `gate_base_update`
-   is off, and every full gate runs inside the landing lock. Tell the owner
-   that it turns the short window on (above), and what that can let land.
+   exclusions when it has no selector script. It must not contain
+   `gate_task`: when the plain runner is all of `gate_task`, add the lint
+   command to `gate_task`, or leave `gate_targeted` out. Without it
+   `gate_base_update` is off, and every full gate runs inside the landing
+   lock. Tell the owner that it turns the short window on (above), and what
+   that can let land.
 3. **Run the candidate once** on the tip of `<integration_branch>`, in a
    worktree or `git archive` snapshot, and report its exit status and wall
-   time. This run is the baseline every later gate is judged against.
+   time. This run is the baseline every later gate is judged against. Run
+   `gate_targeted` once too. When the gate takes over 40 minutes, propose a
+   `landing_lock_hours` of at least three times its length: another run takes
+   over a lock older than that.
 4. **A red baseline stops the drafting.** Offer the owner these ways on: a first
    task that makes the baseline green, or a project-owned wrapper script that
    excludes the known failures by name (and fails on anything else), which
